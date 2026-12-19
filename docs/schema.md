@@ -1,6 +1,6 @@
 # 数据模型与迁移方案
 
-模块 0、1 保留从仓库 `1924503` 开始的迁移设计，已在隔离环境验收。当前 [SQLModel 模型](../backend/app/models.py) 对应 [Alembic 版本目录](../backend/app/alembic/versions/) 中的 `e604155d1b6e`，模块 1.5 复用主图字段。下文模块 2、3 为待实施设计。接口与角色权限见 [API 设计](api.md)，实施顺序见 [进度清单](progress.md)。
+模块 0～3 已在隔离环境验收，模块 1.5 复用主图字段。当前 [SQLModel 模型](../backend/app/models.py) 对应 [Alembic 版本目录](../backend/app/alembic/versions/) 中的 `b268672fd01a`。下文保留各阶段的设计基线。[模块 4](#模块-4--人工审核闭环)和[模块 5](#模块-5--自动上架与失败重试)尚未实施，拟按[迁移与回退方案](#模块-45-的迁移与回退)顺序交付。接口与角色权限见 [API 设计](api.md)，实施顺序见 [进度清单](progress.md)。
 
 ## 模块 0 · 用户角色
 
@@ -45,7 +45,7 @@
 | `cost_price` | `NUMERIC(12,2)` | 是 | 成本，非负 |
 | `sale_price` | `NUMERIC(12,2)` | 是 | 售价，非负 |
 | `source_platform` | `VARCHAR(100)` | 是 | 来源平台，去首尾空白后 1–100 字符 |
-| `status` | `VARCHAR(16)` | 是 | 默认 `pending_review`，其余合法值为 `approved`、`listed`、`delisted` |
+| `status` | `VARCHAR(16)` | 是 | 默认 `pending_review`，现有 `approved`、`listed`、`delisted`，模块 4 新增 `rejected` |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | 是 | 创建时写入 UTC 时间，后续保持不变 |
 | `updated_at` | `TIMESTAMP WITH TIME ZONE` | 是 | 初值与创建时间相同，资料或状态实际变化时刷新 |
 
@@ -53,7 +53,7 @@
 
 - 延续 `ItemBase` 的拆分方式。`ProductBase` 只含上表中从 `name` 到 `source_platform` 的六个业务字段。`ProductCreate` 继承它，`ProductUpdate` 允许按字段更新。`ProductStatusUpdate` 单独接收目标状态。表模型和 `ProductPublic` 增加主键、状态及时间，`ProductsPublic` 返回 `data: list[ProductPublic]` 与 `count: int`。
 - 两个金额使用 Python `Decimal`，同一结算币种，最多 10 位整数、2 位小数。接口在入库前校验精度，拒绝非有限值、负数和超限值。数据库分别加非负检查约束，避免用浮点数计算金额。
-- `ProductStatus` 使用与角色相同的字符串映射方式。应用与数据库都默认待审核，`ck_products_status` 限定上述四值。事务中按 [状态流转规则](api.md#商品状态流转) 校验当前状态和角色，用 `get_datetime_utc()` 写时间，SQLAlchemy 列显式指定 `DateTime(timezone=True)`。
+- `ProductStatus` 使用与角色相同的字符串映射方式。应用与数据库都默认待审核，`ck_products_status` 在模块 0～3 限定四值，模块 4 扩为五值。事务中按 [状态流转规则](api.md#商品状态流转) 校验当前状态和角色，用 `get_datetime_utc()` 写时间，SQLAlchemy 列显式指定 `DateTime(timezone=True)`。
 
 ### 商品迁移
 
@@ -61,7 +61,7 @@
 
 降级会删除商品表及数据。已有业务数据时先备份并验证可恢复性，再按相反顺序移除索引和表。只回退到角色版本时保留 `"user".role`，全程保持 `item` 表不变。
 
-## 模块 2、3 的存储约定（待实施）
+## 模块 2、3 的存储约定
 
 - 下表使用 PostgreSQL 类型，`?` 表示可空，其余列均为 `NOT NULL`。有 `id` 列的表使用应用生成的 UUID 主键。时间均为 UTC `TIMESTAMPTZ`，由服务端写入。金额沿用商品库的结算币种、精度和有限数校验。枚举使用 `VARCHAR`。枚举取值、数值范围、时间顺序和行内字段间的约束均加命名 `CHECK`。
 - 数据由团队共享。`created_by`、`requested_by`、`imported_by` 均引用 `"user".id ON DELETE SET NULL`，删除账号保留业务数据。未另行说明的业务外键均为 `ON DELETE RESTRICT`。
@@ -160,9 +160,93 @@
 
 ## 模块 2、3 的 Alembic 迁移
 
-版本链为 [e604155d1b6e](../backend/app/alembic/versions/e604155d1b6e_create_products.py) → 选品 revision → 比价 revision。两条新 revision 的 ID 在实施时生成。模块 1.5 无独立 revision。保留既有迁移和商品状态约束。
+版本链为 [e604155d1b6e](../backend/app/alembic/versions/e604155d1b6e_create_products.py) → [de35d9679019](../backend/app/alembic/versions/de35d9679019_add_selection.py)（选品）→ [b268672fd01a](../backend/app/alembic/versions/b268672fd01a_add_price_comparison.py)（比价）。模块 1.5 无独立 revision。以下为已验收的迁移步骤，实施后续模块时保留这些历史版本。
 
 1. 在 `backend/` 分阶段将新表注册到 `SQLModel.metadata`，分别执行 `uv run alembic revision --autogenerate -m "add selection"` 和 `uv run alembic revision --autogenerate -m "add price comparison"`。逐阶段审核并升级，再生成下一条。手工核对命名检查约束、部分唯一索引、表达式索引、复合外键与删除动作。
 2. 选品 revision 的 `down_revision` 为 `e604155d1b6e`。依次建 `selection_tasks`、`selection_runs`、`selection_candidates`、`selection_candidate_keys` 及索引，安排低峰期在商品表创建非唯一查重索引。比价 revision 接在选品之后，先建目标和批次，再建快照及索引。新表初始为空，不回填虚构的候选或价格，不写演示数据。
 3. 先在隔离空库和带存量商品的恢复库演练 `uv run alembic upgrade head`、`uv run alembic check`。核对唯一约束、并发冲突、删除行为及原有用户、Items、商品行数和状态。部署时先迁移，再启用接口和执行器。
 4. 降级前停止调度、执行器及相关写入，备份并演练恢复。按版本逆序先删快照、批次和目标，再按需移除 `ix_products_selection_lookup`、键表、候选、选品日志和任务。随表移除所属索引和约束。降至 `e604155d1b6e` 会丢失选品关联、日志及比价历史，已导入的正式商品仍保留。重新升级只恢复结构，业务数据需从备份恢复。
+
+## 模块 4 · 人工审核闭环
+
+### 商品版本与状态机
+
+`products.status` 保留 `VARCHAR(16) NOT NULL DEFAULT 'pending_review'`。应用枚举 `ProductStatus` 和 `ck_products_status` 同步纳入 `rejected`。新增 `products.version BIGINT NOT NULL DEFAULT 1 CHECK (version >= 1)`。创建为 1，此后一次写入只要资料或状态确实变化，版本加 1 并刷新 `updated_at`。同次改价并转待审只加 1。比价、无变化保存、上架排队和失败均不改商品版本。
+
+| 事件 | 商品状态 | 同事务中的审核或上架写入 |
+| --- | --- | --- |
+| 手工创建、候选首次导入 | 新建 → `pending_review` | 创建一条待审项，首次导入与候选关联一起提交。重复导入不动队列 |
+| 待审时修改资料 | `pending_review → pending_review` | 更新同一队列行的商品版本、提交人和提交时间 |
+| 管理员通过或驳回 | `pending_review → approved / rejected` | 追加一条决定并移出队列。驳回必填意见 |
+| 驳回后修改、显式重提 | `rejected → rejected → pending_review` | 保存时不入队，重提时对比最近一次驳回的商品快照，有实质变化才新建待审项 |
+| 已通过或下架后修改资料 | `approved / delisted → pending_review` | 自动重新入队，旧审批和旧上架任务不能用于新版本 |
+| 下架后原样送审 | `delisted → pending_review` | 显式提交并新建待审项，取消直接重上 |
+| 手动上架或模块 5 自动上架成功 | `approved → listed` | 手动登记按商品行互斥。自动上架同时保存平台结果和执行终态 |
+| 登记下架 | `listed → delisted` | 保留历次审核及上架结果 |
+
+**只有 `approved` 能发起手动或自动上架。** 自动任务提交、重试、执行前和成功落库时均复核。`listed` 不可编辑或删除。旧状态接口不能写入审核结论或直接退回待审，角色和错误见[接口状态机](api.md#商品状态流转)。
+
+### 审核队列与审核记录
+
+模块 4、5 沿用 UUID 主键、UTC `TIMESTAMPTZ`、`?` 表示可空及命名 `CHECK` 的约定。`submitted_by`、`reviewed_by`、`requested_by` 均为 `"user".id ON DELETE SET NULL` 外键，正常提交时由服务端写当前用户。审核记录和上架任务的 `product_id` 引用 `products.id ON DELETE SET NULL`，同时保留不可变的原商品 UUID `product_ref`，检查 `product_id IS NULL OR product_id = product_ref`。
+
+| 表 | 字段 | 类型 | 约束与含义 |
+| --- | --- | --- | --- |
+| `review_queue` | `id`、`product_id` | `UUID`、`UUID` | 待审项主键，商品外键 `UNIQUE REFERENCES products(id) ON DELETE CASCADE` |
+| | `product_version` | `BIGINT` | 正整数，应等于当前待审商品版本 |
+| | `submitted_by`、`submitted_at` | `UUID?`、`TIMESTAMPTZ` | 提交人和最近提交时间，存量回填允许无提交人 |
+| `review_records` | `id`、`queue_id` | `UUID`、`UUID` | 主键，已消费的待审项 ID 唯一，留作快照，不外键关联活动队列 |
+| | `product_id`、`product_ref`、`product_version` | `UUID?`、`UUID`、`BIGINT` | 商品关联与审核前的正整数版本，`UNIQUE(product_ref, product_version)` |
+| | `product_snapshot` | `JSONB` | 审核时的六项商品资料，按 `ProductCreate` 规范化，含可空主图和两位小数金额字符串。检查对象及必需键 |
+| | `submitted_by`、`submitted_at` | `UUID?`、`TIMESTAMPTZ` | 从待审项复制 |
+| | `reviewed_by`、`reviewer_ref`、`reviewed_at` | `UUID?`、`UUID`、`TIMESTAMPTZ` | 审核人外键及原 UUID，写入时两者相同。审核时间不得早于提交时间 |
+| | `decision`、`comment` | `VARCHAR(16)`、`VARCHAR(500)?` | 仅 `approved`、`rejected`。意见去首尾空白后 1～500 字符，通过可为空，驳回必须非空且含非空白字符 |
+
+- `review_queue` 只存待办，建 `(submitted_at, id)` 索引。`review_records` 建 `(product_ref, reviewed_at DESC, id DESC)` 索引。应用只追加决定，删除账号或商品只清空对应外键。管理员物理删除商品时清理活动待审项，保留历史，候选和比价仍按模块 2、3 处理。
+- 以商品行为互斥点，先 `FOR UPDATE` 锁商品，再锁待审项。事务提交时 `pending_review` 恰有一项，其余状态无待审项。审核须同时匹配商品、待审项 ID、`expected_version` 和队列版本。双审、过期版本、重复重提均回滚并返回 409。驳回后按 `product_version` 降序取最近决定，对照六字段逐项比较，改后又改回不可重提。
+- 审核页按[模块 3 汇总口径](#汇总与预警口径)读取当前售价和最新比价预警，显示刷新中、异常或缺价。队列表不缓存预警，审核不触发采集，低价或无报价均不自动决定审核结果。
+
+## 模块 5 · 自动上架与失败重试
+
+### 上架任务与执行日志
+
+一次请求选择一个目标平台，涉及 1～100 件商品。每件商品一条 `listing_tasks`，同一请求共用 `batch_id`，单件也使用批次 ID。每次入队追加一条 `listing_attempts`，日志记录从排队到结束的完整过程。批次只用于分组，执行结果逐件独立。
+
+| 表 | 字段 | 类型 | 约束与含义 |
+| --- | --- | --- | --- |
+| `listing_tasks` | `id`、`batch_id` | `UUID`、`UUID` | 任务主键，首次提交的 `Idempotency-Key` 作为批次 ID。`UNIQUE(batch_id, product_ref)` |
+| | `product_id`、`product_ref`、`approved_version` | `UUID?`、`UUID`、`BIGINT` | 商品外键及原 UUID、入队时已通过的版本，版本为正。`UNIQUE(product_ref, approved_version, platform)` |
+| | `platform`、`provider` | `VARCHAR(32)`、`VARCHAR(16)` | 目标限 `taobao`、`pinduoduo`、`jd`、`1688`。服务端选适配器 `mock`（默认）或 `real`，入队后固定 |
+| | `payload` | `JSONB` | 固定本次发布资料，仅含 `name`、`category`、`image_url`、`sale_price`，校验对象、键和商品字段格式，不含成本或凭证 |
+| | `requested_by`、`created_at`、`queued_at` | `UUID?`、`TIMESTAMPTZ`、`TIMESTAMPTZ` | 首次发起人和时间、最近一次入队时间，`queued_at >= created_at` |
+| | `status`、`attempt_no` | `VARCHAR(16)`、`INTEGER` | 当前执行状态和尝试序号，默认 `queued`、1，序号为正 |
+| | `outcome_unknown` | `BOOLEAN` | 默认 `false`，仅失败且平台结果未确认时为 `true`。在途或结果未确认时 `product_id` 必须非空 |
+| | `external_product_id`、`external_url` | `VARCHAR(128)?`、`VARCHAR(2048)?` | 成功时两者必填，外部标识非空白，链接为经适配器校验的 HTTPS 绝对地址。其他状态均空 |
+| `listing_attempts` | `task_id`、`attempt_no` | `UUID`、`INTEGER` | 联合主键，任务外键 `listing_tasks.id ON DELETE RESTRICT`，从 1 连续递增 |
+| | `requested_by`、`queued_at` | `UUID?`、`TIMESTAMPTZ` | 本次提交或重试人、入队时间 |
+| | `status`、`started_at`、`finished_at` | `VARCHAR(16)`、`TIMESTAMPTZ?`、`TIMESTAMPTZ?` | 默认 `queued`，领取与结束时间按状态约束 |
+| | `error_code`、`error_message`、`outcome_unknown` | `VARCHAR(64)?`、`VARCHAR(500)?`、`BOOLEAN` | 失败必须有稳定错误码及非空白脱敏原因，其他状态两者为空。未确认标志规则同任务 |
+
+- 两表用 `CHECK` 限定四个状态。每次尝试只允许 `queued → running → succeeded / failed`，任务另有下述人工重试路径。日志排队时起止时间均空，执行时只有开始时间，终态两者齐全，按入队、开始、结束顺序非递减。日志终态不可改写。任务与当前序号的日志在同一事务更新，状态、入队时间、未确认标志一致。查询任务时按当前序号关联日志取得时间和错误。
+- 任务建 `(queued_at, id) WHERE status='queued'`、`(created_at DESC, id DESC)` 和 `(product_ref, created_at DESC, id DESC)` 索引。日志建 `(started_at) WHERE status='running'` 索引。任务部分唯一索引 `(product_id) WHERE status IN ('queued','running') OR outcome_unknown` 实现跨平台互斥，同一商品全局只允许一项在途或待确认。
+- 失败后只允许人工重试。锁定商品、任务和当前日志，校验最新尝试失败、`failed_attempt_no = attempt_no`、商品仍为原 `approved` 版本且没有其他任务占用。原任务 `failed → queued`，序号加 1，写新的入队时间，`outcome_unknown` 重置为 `false`，新增日志。保留旧错误及未确认标记，原平台、适配器、载荷和任务 ID 不变。
+
+### 上架并发与恢复
+
+1. **提交去重**。在 `READ COMMITTED` 事务中先按批次 UUID 取得事务级咨询锁（`pg_advisory_xact_lock`，使用 UUID 的稳定 64 位映射），再按完整批次 ID 查库。相同发起人、平台和商品 ID 集合的重放返回原受理回执，参数不同返回 409。新请求按 UUID 升序锁商品，全部存在、`approved` 且无冲突才统一插入任务和首条日志。任一失败整批回滚。换请求键也不能为同商品、同审批版本、同平台重复建任务。
+2. **商品互斥**。手动上架、自动入队、重试、编辑和删除均先锁商品再检查任务。排队、执行或外部结果待确认时拒绝这些操作，唯一例外为重试原待确认任务。明确失败解锁，商品仍为 `approved`，可修改并走复审。手动上架成功或重新审核后旧版本不可再试。
+3. **领取执行**。复用[独立 worker](../backend/app/worker.py) 的持续运行与 `--once`，每轮在选品、比价之外最多领一件上架任务。按 `queued_at, id` 从待领取任务关联商品，先用 `FOR UPDATE OF products SKIP LOCKED` 锁商品，再依次锁任务和本次日志，复核状态和序号。将二者改为 `running`、记开始时间并提交。商品状态或版本不符时禁止发布，确认未发出且无未决结果才记 `PRODUCT_CHANGED`。仅在事务外用冻结参数调用[上架适配器](api.md#上架适配器)。
+4. **写回**。按相同锁序复核 `running`、尝试序号、5 分钟期限和商品审批版本。成功时任务写外部 ID 和链接，任务与日志记成功，商品改 `listed`、版本加 1 并更新时间，一次提交。明确失败时只更新任务与日志，例如 `PLATFORM_REJECTED`。结果事务异常先回滚，再用独立短事务记录失败。终态或序号不符时丢弃迟到响应。
+5. **外部幂等**。任务 ID 作为平台操作幂等键，跨尝试不变。每轮回收超 5 分钟的 `running`（含 worker 崩溃），同序加锁复核后记 `failed / WORKER_TIMEOUT` 和 `outcome_unknown=true`。网络超时、回执无效、发出后商品校验或本地提交失败也必须保留未确认标志。
+6. **未确认结果**。重试时检查上一条日志，结果未确认则先按原键查单。已发布时复用结果完成本地写回，确认未发布且无在途请求才可按原键发布。查单缺配置、查不到确定结果或仍无法安全写回时记 `failed / RESULT_UNKNOWN`，继续占用该商品。禁止换键盲发。
+
+### 模块 4、5 的迁移与回退
+
+计划版本链为 `b268672fd01a → 审核 revision → 上架 revision`。新 ID 在实施时生成，审核的 `down_revision = "b268672fd01a"`，上架的 `down_revision` 为审核 revision 的实际 ID。保留旧文件，分阶段注册 SQLModel、生成并复核 Alembic 草稿，尤其是 `CHECK` 替换、数据回填、删除动作和部分索引。
+
+1. **升级准备**。在隔离空库及带四态商品、选品关联、比价历史的恢复库演练。部署前停写并停旧 worker，备份并验证恢复。每阶段先迁移并核验，再切换匹配的 API、前端和 worker，避免旧写入口绕过队列。
+2. **审核升级**。增加 `version` 并将存量置 1，事务内用五值约束替换 `ck_products_status`，保留原默认值和索引。创建 `review_queue`、`review_records` 及索引。仅为存量 `pending_review` 按商品逐行生成待审项，使用商品 `updated_at` 作为提交时间，`submitted_by=NULL`。核对待审 ID 集合、版本和数量完全一致，其他状态及商品时间不变。既有 `approved` 可直接上架，不补造历史决定。
+3. **上架升级**。依次创建 `listing_tasks`、`listing_attempts` 和索引。两表初始为空，既有 `listed` 商品不补发，不伪造平台 ID。逐版运行 `uv run alembic upgrade head` 和 `uv run alembic check`（在 `backend/` 使用对应版本的模型），核对单一 head 及原表数据。
+4. **先退上架**。关闭新任务入口，等待在途执行结束，按原任务核实未确认结果，有未决项时中止降级。停止 worker 和写入，备份任务、日志及平台映射后，先删 `listing_attempts` 再删 `listing_tasks`，保留商品当前状态。数据库降级不会撤销平台发布。
+5. **再退审核至 `b268672fd01a`**。备份商品版本、待审项和审核历史。仍有 `rejected` 时默认中止，须先在新版完成修改重提，或经确认导出驳回明细并将这些商品转为 `pending_review`，不得自动通过。核对只剩旧四态后恢复原 `ck_products_status`，删除审核记录、队列和 `products.version`。随表移除所属约束和索引。旧应用会恢复原上架规则，切回前核对权限与入口。
+6. **重新升级**。迁移只恢复结构及待审回填。恢复历史时先对账并还原平台映射和幂等键。若曾移除 `version`，在恢复写入前将每件存量商品的版本设为其备份版本、历史审核版本和上架版本的最大值加 1，同步当前待审项版本，防止复用旧决定或重试旧任务。核对无悬空关联后再启动 worker。

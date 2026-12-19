@@ -1,6 +1,6 @@
 # 接口、菜单与权限
 
-模块 0、1 和 1.5 已在隔离环境验收，模块 2、3 为待实施契约。字段与约束见 [数据模型](schema.md)，验证步骤见 [进度清单](progress.md)。业务接口统一使用 `settings.API_V1_STR`，默认前缀为 `/api/v1`，下表省略此前缀。
+模块 0～3 已在隔离环境验收。[模块 4](#模块-4--人工审核闭环)和[模块 5](#模块-5--自动上架与失败重试)为待实施契约。商品操作切换前后的差异见[商品状态流转](#商品状态流转)。字段与约束见 [数据模型](schema.md)，验证步骤见 [进度清单](progress.md)。业务接口统一使用 `settings.API_V1_STR`，默认前缀为 `/api/v1`，下表省略此前缀。
 
 ## 模板现状
 
@@ -55,6 +55,8 @@
 | Dashboard `/`、Items `/items` | 可见、可访问 | 可见、可访问，条目仅本人 |
 | Admin `/admin` | 可见，管理账号与角色 | 隐藏，直接访问重定向至 `/` |
 | 商品库 `/products`（模块 1 新增） | 查看、录入、编辑、审核、上下架、删除 | 查看、录入、编辑、上下架，隐藏审核和删除 |
+| 人工审核 `/reviews`（模块 4 计划） | 查看队列、预警与历史，决定通过或驳回 | 查看队列、预警与历史，从商品库修改并重提，隐藏决策按钮 |
+| 自动上架 `/listing`（模块 5 计划） | 查看任务和日志、发起上架、重试 | 查看任务和日志、发起上架、重试 |
 | User Settings `/settings` | 个人资料、改密，隐藏自删 | 个人资料、改密、自删 |
 | 退出、外观设置 | 可用 | 可用 |
 | 注册 `/signup` | 无入口、无表单 | 无入口、无表单 |
@@ -77,9 +79,9 @@
 | `GET /products/{id}` | UUID → `ProductPublic` | 允许 | 允许 |
 | `POST /products/` | `ProductCreate` → `ProductPublic` | 创建待审核商品 | 同左 |
 | `POST /products/generate-image` | `ProductImageRequest` → `ProductImageResponse` | 生成主图 | 同左 |
-| `PUT /products/{id}` | `ProductUpdate` → `ProductPublic` | 非上架状态可编辑 | 同左 |
-| `PATCH /products/{id}/status` | `ProductStatusUpdate` → `ProductPublic` | 审核、上架、下架、重新上架 | 上架、下架、重新上架 |
-| `DELETE /products/{id}` | UUID → `Message` | 仅非上架状态可物理删除 | 禁止 |
+| `PUT /products/{id}` | `ProductUpdate` → `ProductPublic` | 非上架状态可编辑，受上架任务限制 | 同左 |
+| `PATCH /products/{id}/status` | `ProductStatusUpdate` → `ProductPublic` | 模块 4 起仅手动上架、下架 | 同左 |
+| `DELETE /products/{id}` | UUID → `Message` | 仅非上架状态可物理删除，受上架任务限制 | 禁止 |
 
 沿用模板成功响应 200。创建及编辑只接收 `name`、`category`、`image_url`、`cost_price`、`sale_price`、`source_platform`。新建除主图外均必填。编辑沿用 `PUT /items/{id}` 的部分更新方式，使用 `model_dump(exclude_unset=True)` 和 `sqlmodel_update`。省略表示保留，仅 `image_url` 可显式传 `null` 清空。拒绝空更新体及越界字段，包括 `id`、`status`、创建或更新时间。金额在前端按十进制字符串传输，响应按 `Decimal` 输出字符串，时间为带时区的 ISO 8601。
 
@@ -102,7 +104,7 @@
 | --- | --- |
 | `q` | 可选，按名称做大小写不敏感的子串搜索，去首尾空白，空白视为未传，最长 255 字符。`%`、`_` 作为普通字符 |
 | `category`、`source_platform` | 可选，去首尾空白后精确匹配，长度同字段限制 |
-| `status` | 可选，精确匹配四种状态之一 |
+| `status` | 可选，精确匹配商品状态，模块 4 起支持第五种状态 `rejected` |
 | `skip`、`limit` | 偏移量默认 0 且非负，每页默认 100，范围 1–100 |
 
 所有条件按 AND 组合。用相同条件分别查询页数据和分页前的总数 `count`，按 `created_at DESC, id DESC` 稳定排序后执行 `offset(skip).limit(limit)`。无匹配时返回 `{"data":[],"count":0}`，翻过末页则 `data` 为空且保留真实总数。
@@ -111,19 +113,24 @@
 
 ### 商品状态流转
 
-创建时服务端固定写入 `pending_review`（待审核）。状态接口只接收目标状态，例如 `{"status":"approved"}`。表中前四行是该接口允许的全部流转，最后一行由资料编辑自动触发。
+**模块 0～3 已验收的规则**允许管理员用 `PATCH /products/{id}/status` 将新商品从 `pending_review` 改为 `approved`。两角色可上架、下架，并可将资料未改的 `delisted` 直接重新上架。已通过或已下架商品实际修改资料后回到待审核。
+
+**模块 4 起采用下表**，自动上架部分在模块 5 启用。只有 `approved` 可以发起手动上架、自动上架或重试。取消 `delisted → listed` 捷径，下架后可原样送审。商品详情、列表、创建、编辑、导入和状态响应的 `ProductPublic` 增加只读正整数 `version`，用于识别过期操作。
 
 | 当前状态 | 操作 | 结果状态 | 可执行角色 |
 | --- | --- | --- | --- |
-| `pending_review` 待审核 | 审核通过 | `approved` 已审核 | 仅 admin |
-| `approved` 已审核 | 上架 | `listed` 已上架 | admin、operator |
-| `listed` 已上架 | 下架 | `delisted` 已下架 | admin、operator |
-| `delisted` 已下架 | 原资料未变，重新上架 | `listed` 已上架 | admin、operator |
-| `approved` 或 `delisted` | `PUT` 实际改变任一业务字段 | `pending_review` 待复审 | admin、operator |
+| 新建或候选首次导入 | 自动入队 | `pending_review` 待审核 | admin、operator |
+| `pending_review` | 编辑，刷新队列中的版本 | `pending_review` | admin、operator |
+| `pending_review` | 专用审核接口通过或驳回 | `approved` 已通过或 `rejected` 已驳回 | 仅 admin |
+| `rejected` | `PUT` 保存修改，保留上次驳回原因 | `rejected` | admin、operator |
+| `rejected` 已修改或 `delisted` 未改 | 显式提交审核 | `pending_review` | admin、operator |
+| `approved` 或 `delisted` | `PUT` 实际改变任一业务字段 | `pending_review` | admin、operator |
+| `approved` | 手动上架，或 worker 确认自动上架成功 | `listed` 已上架 | admin、operator 发起 |
+| `listed` | 下架 | `delisted` 已下架 | admin、operator |
 
-- 待审核时编辑仍为待审核。资料无实质变化时保留原状态及更新时间。上架中编辑或由管理员删除均返回 409，须先下架。下架后改动资料须再次审核才能上架。
-- 重复设置当前状态、跳过审核上架、通过状态接口直接退回待审核等表外流转均返回 409。运营尝试审核或删除返回 403。商品不存在返回 404。非法 UUID、枚举、金额或分页参数等输入错误返回 422。
-- 编辑、流转和删除在同一事务内锁定目标行，按数据库最新状态校验，再写入并提交。资料、状态和 `updated_at` 同步更新，失败则回滚。并发重复上架最多成功一次，其余返回 409。前端按角色与当前状态共同显示操作，冲突时刷新详情和列表。
+- `PATCH /products/{id}/status` 只接收目标状态。`{"status":"listed"}` 表示手动登记已上架，`{"status":"delisted"}` 表示登记下架，均返回 200 和更新后的商品。前者不调平台。旧入口提交 `approved` 或 `rejected` 时 operator 返回 403，admin 返回 409 并提示改用审核接口。直设 `pending_review`、重复及跳步均为 409，非法枚举为 422。
+- 资料无实质变化时保留原状态、版本及时间。`listed` 禁止编辑、删除。模块 5 有排队、执行中或外部结果待确认的任务时，手动上架、编辑、删除及另建任务均返回 409，详见[上架并发与恢复](schema.md#上架并发与恢复)。运营删除始终返回 403。
+- 所有写入口在事务中锁商品行并复核最新状态。资料、状态、版本、`updated_at` 与关联写入一起提交或回滚。前端按角色及状态显示操作，遇到 409 刷新详情及列表。
 
 ## 模块 1.5 · 后台 AI 生成商品图
 
@@ -160,7 +167,7 @@
 | 503 | 生图配置缺失或地址不符合要求 |
 | 504 | 等待上游超时 |
 
-## 模块 2、3 的公共接口约定（待实施）
+## 模块 2、3 的公共接口约定
 
 - 两个模块均需启用账号及 Bearer 令牌，沿用[账号错误处理](#账号保护与错误处理)。允许双方的接口使用 `CurrentUser`，管理员专属接口使用 `get_current_active_admin`。页面按角色隐藏操作，后端逐请求鉴权。任务、候选、比价和脱敏日志为团队共享数据。
 - 路径中的 ID 均为 UUID。时间使用 UTC ISO 8601，金额和百分数为十进制字符串。除特别说明外成功返回 200。列表沿用[商品分页](#搜索筛选与分页)的 `skip`、`limit`、AND 筛选、`{data, count}` 和默认排序。未声明的写入字段、空 PATCH、非法枚举或参数返回 422。无请求体的操作不接收业务字段。
@@ -295,7 +302,7 @@
 }
 ```
 
-运营调用 `POST /api/v1/selection/candidates/33333333-3333-4333-8333-333333333333/import`，无请求体，首次成功返回 200。
+运营调用 `POST /api/v1/selection/candidates/33333333-3333-4333-8333-333333333333/import`，无请求体，首次成功返回 200。下例为模块 2 的响应，模块 4 起首次导入还返回 `"version": 1` 并同步创建待审项。
 
 ```json
 {
@@ -451,3 +458,268 @@
   "count": 1
 }
 ```
+
+## 模块 4 · 人工审核闭环
+
+模块 4、5 沿用[登录与账号规则](#账号保护与错误处理)和[商品分页](#搜索筛选与分页)。路径 ID 为 UUID，时间为 UTC ISO 8601，金额和百分数为十进制字符串。列表返回 `{data, count}`，按表中条件组合筛选。未特别注明时成功为 200。角色不足 403，资源不存在 404，状态、版本或并发冲突 409，缺失必填值、格式错误、越界字段 422。
+
+### 审核接口与权限
+
+沿用管理员具备运营权限的约定。**只有 admin 可以决定通过或驳回**，后端依赖 `get_current_active_admin`。operator 负责修改、重提和后续上架操作。两角色均能查看共享商品的待审信息、驳回原因和审核历史。
+
+| 方法与路径 | 输入与成功响应 | admin | operator |
+| --- | --- | --- | --- |
+| `GET /reviews/queue/` | `product_id`、`q`、`category`、`source_platform` 可选 → 待审列表，含当前比价汇总 | 查看 | 查看 |
+| `GET /products/{product_id}/reviews/` | 可按 `decision` 筛选 → 审核记录列表 | 查看 | 查看 |
+| `POST /products/{product_id}/reviews/` | 待审项、版本、决定和意见 → 最新状态、版本及审核记录 | 通过、驳回 | 禁止 |
+| `PUT /products/{id}` | 现有六字段部分更新 → `ProductPublic` | 保存修改 | 保存修改 |
+| `POST /products/{product_id}/submit-review` | `expected_version` → 状态、版本及新待审项 ID | 重提、下架后送审 | 重提、下架后送审 |
+
+### 待审队列与比价预警
+
+`GET /api/v1/reviews/queue/?category=杯具&limit=20` 按 `submitted_at ASC, queue_id ASC` 排序。以模块 2 首次导入的商品和模块 3 的首轮报价为例，返回 200。
+
+```json
+{
+  "data": [{
+    "queue_id": "90000000-0000-4000-8000-000000000001",
+    "product_id": "44444444-4444-4444-8444-444444444444",
+    "product_version": 1,
+    "name": "白瓷马克杯",
+    "sale_price": "29.90",
+    "submitted_by": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "submitted_at": "2026-12-20T08:10:00Z",
+    "comparison": {
+      "provider": "mock",
+      "run_id": "77777777-7777-4777-8777-777777777777",
+      "run_status": "succeeded",
+      "refreshed_at": "2026-12-20T08:20:03Z",
+      "active_run_id": null,
+      "min_price": "24.90",
+      "max_price": "32.00",
+      "price_diff": "5.00",
+      "price_diff_pct": "20.08",
+      "low_price_alert": true,
+      "has_anomaly": false
+    }
+  }],
+  "count": 1
+}
+```
+
+审核页显示当前售价、竞品区间、带符号差额与比例、低价预警、异常标记、来源及刷新时间。按页批量读取[当前比价汇总](#比价汇总与价格历史)，沿用未舍入的 10% 低价与 50% 波动阈值。刷新中提示在途状态，无正常报价显示「暂无有效报价」，不可把缺价解释为价格正常。预警只辅助决策。展开时读取 `GET /products/{id}` 和 `GET /products/{id}/comparison/` 查看资料及逐项报价，商品版本与队列不一致时刷新后再审核。
+
+### 驳回、修改与重新提交
+
+1. 管理员调用 `POST /products/44444444-4444-4444-8444-444444444444/reviews/`。`queue_id` 和正整数 `expected_version` 取自待审项。`decision` 仅允许 `approved`、`rejected`。`comment` 是通过意见或驳回原因，去首尾空白后 1～500 字符。通过时可省略或传 `null`，驳回时缺失、`null` 或纯空白均返回 422。禁止提交审核人、时间或商品状态。
+
+```json
+{
+  "queue_id": "90000000-0000-4000-8000-000000000001",
+  "expected_version": 1,
+  "decision": "rejected",
+  "comment": "售价高于最低竞品价 20.08%，请核对后调整。"
+}
+```
+
+返回 200，`review.product_version` 对应审核前的版本。`GET /products/{product_id}/reviews/?decision=rejected` 的 `data` 使用相同的 `review` 对象，按 `reviewed_at DESC, id DESC` 排序。商品详情在被驳回时显示最新原因。账号删除后 `reviewed_by` 可空，`reviewer_ref` 保留原审核人 ID。历史查询按 `product_ref` 匹配原商品 UUID，商品已删除仍可查看记录，商品与历史均不存在才返回 404。
+
+```json
+{
+  "product_id": "44444444-4444-4444-8444-444444444444",
+  "status": "rejected",
+  "version": 2,
+  "review": {
+    "id": "91000000-0000-4000-8000-000000000001",
+    "queue_id": "90000000-0000-4000-8000-000000000001",
+    "product_version": 1,
+    "submitted_by": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "submitted_at": "2026-12-20T08:10:00Z",
+    "reviewed_by": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "reviewer_ref": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "reviewed_at": "2026-12-20T08:25:00Z",
+    "decision": "rejected",
+    "comment": "售价高于最低竞品价 20.08%，请核对后调整。"
+  }
+}
+```
+
+2. 运营调用 `PUT /products/{id}`，提交 `{"sale_price":"26.90"}`。返回的商品仍为 `rejected`，`version=3`。确认修改后调用 `POST /products/{product_id}/submit-review`，请求体为 `{"expected_version":3}`。服务端核对最新资料与驳回时快照，未修改或改回原值返回 409。`delisted` 可原样送审。重复提交和其他状态均返回 409。
+
+```json
+{
+  "product_id": "44444444-4444-4444-8444-444444444444",
+  "status": "pending_review",
+  "version": 4,
+  "queue_id": "90000000-0000-4000-8000-000000000002"
+}
+```
+
+3. 新待审项按 26.90 重算，价差 2.00、比例 8.03%，低价预警解除。管理员再次调用 `POST /products/{product_id}/reviews/`。
+
+```json
+{
+  "queue_id": "90000000-0000-4000-8000-000000000002",
+  "expected_version": 4,
+  "decision": "approved",
+  "comment": "已核对同规格报价，同意上架。"
+}
+```
+
+返回同结构的 200，`status="approved"`、`version=5`，新记录的 `decision="approved"`、`product_version=4`。队列移除该商品，历史保留两次决定。旧页面决定、重复审核、待审项与商品不符均返回 409，例如 `{"detail":"待审资料已变化或已处理，请刷新审核队列"}`，不追加记录。
+
+## 模块 5 · 自动上架与失败重试
+
+### 上架接口与权限
+
+| 方法与路径 | 输入与成功响应 | admin | operator |
+| --- | --- | --- | --- |
+| `PATCH /products/{id}/status` | `{"status":"listed"}` → 200，商品 | 手动上架 | 手动上架 |
+| `POST /listing/tasks/` | 请求幂等键、商品 ID 数组、目标平台 → 202，批次和逐件回执 | 单条、批量 | 单条、批量 |
+| `GET /listing/tasks/` | 可按 `batch_id`、`product_id`、`platform`、`provider`、`status` 筛选 → 任务列表 | 查看 | 查看 |
+| `GET /listing/tasks/{task_id}` | 无请求体 → 任务与最新执行结果 | 查看 | 查看 |
+| `GET /listing/tasks/{task_id}/attempts` | 分页 → 历次执行日志 | 查看 | 查看 |
+| `POST /listing/tasks/{task_id}/retry` | 最近失败序号 → 202，同一任务的新尝试 | 一键重试 | 一键重试 |
+
+以上写入口均须商品为 `approved`。商品仍在排队或执行时保留 `approved`，页面结合任务状态禁用重复操作。只有 worker 可写执行结果、外部 ID 和链接。手动登记上下架仍走[商品状态接口](#商品状态流转)，不创建自动任务。
+
+### 单条与批量提交
+
+`POST /api/v1/listing/tasks/` 必带 `Idempotency-Key` 请求头，值为客户端为本次提交生成的 UUID。请求体只含必填的 `platform`（目标平台，与商品来源独立）和 `product_ids`（1～100 个不重复的 UUID）。仅支持 `taobao`、`pinduoduo`、`jd`、`1688`。省略头、空数组、重复 ID、超限、非法平台或传入 `provider`、账号、上游地址等返回 422。
+
+单条提交使用 `Idempotency-Key: c0000000-0000-4000-8000-000000000001`。
+
+```json
+{"platform":"jd","product_ids":["44444444-4444-4444-8444-444444444444"]}
+```
+
+提交成功返回 202，`batch_id` 等于请求头的 UUID。回执中的 `queued` 表示首次入队，实时状态以任务查询为准。
+
+```json
+{
+  "batch_id": "c0000000-0000-4000-8000-000000000001",
+  "platform": "jd",
+  "provider": "mock",
+  "tasks": [{
+    "task_id": "d0000000-0000-4000-8000-000000000001",
+    "product_id": "44444444-4444-4444-8444-444444444444",
+    "attempt_no": 1,
+    "status": "queued"
+  }]
+}
+```
+
+批量示例使用另两件已通过的商品，`Idempotency-Key: c0000000-0000-4000-8000-000000000002`。
+
+```json
+{
+  "platform": "taobao",
+  "product_ids": ["44444444-4444-4444-8444-444444444445", "44444444-4444-4444-8444-444444444446"]
+}
+```
+
+返回 202，同一批次下的两件商品各有独立的 `task_id`。
+
+```json
+{
+  "batch_id": "c0000000-0000-4000-8000-000000000002",
+  "platform": "taobao",
+  "provider": "mock",
+  "tasks": [
+    {"task_id":"d0000000-0000-4000-8000-000000000002","product_id":"44444444-4444-4444-8444-444444444445","attempt_no":1,"status":"queued"},
+    {"task_id":"d0000000-0000-4000-8000-000000000003","product_id":"44444444-4444-4444-8444-444444444446","attempt_no":1,"status":"queued"}
+  ]
+}
+```
+
+- **整批受理，逐件执行**。按商品 UUID 升序返回。任一商品不存在返回 404，任一非 `approved`、有互斥任务或同版本同平台已有任务返回 409，整批不写入。受理后某件失败不会回滚其他商品。按 `GET /listing/tasks/?batch_id=c0000000-0000-4000-8000-000000000002` 跟踪整批。
+- 网络重发须复用原请求键。同一用户、同一平台和同一商品集合（忽略顺序）返回原 202 回执，即使已经执行完也不再入队。复用键更换参数或用户返回 409。不同键重复提交同版本同平台也返回 409，失败任务走重试接口。
+
+### 任务、执行日志与一键重试
+
+轮询 `GET /listing/tasks/d0000000-0000-4000-8000-000000000001`，`queued → running → succeeded / failed`。终态停止轮询并刷新商品、任务和日志。列表使用相同对象，按 `created_at DESC, id DESC` 分页。示例向模拟适配器注入首次明确失败，查询返回 200。
+
+```json
+{
+  "id": "d0000000-0000-4000-8000-000000000001",
+  "batch_id": "c0000000-0000-4000-8000-000000000001",
+  "product_id": "44444444-4444-4444-8444-444444444444",
+  "product_ref": "44444444-4444-4444-8444-444444444444",
+  "approved_version": 5,
+  "platform": "jd",
+  "provider": "mock",
+  "requested_by": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "created_at": "2026-12-20T08:40:00Z",
+  "attempt_no": 1,
+  "status": "failed",
+  "queued_at": "2026-12-20T08:40:00Z",
+  "started_at": "2026-12-20T08:40:01Z",
+  "finished_at": "2026-12-20T08:40:02Z",
+  "error_code": "PLATFORM_REJECTED",
+  "error_message": "平台暂时拒绝发布，已确认未创建商品，可重试。",
+  "outcome_unknown": false,
+  "external_product_id": null,
+  "external_url": null
+}
+```
+
+运营点击「重试」，调用 `POST /listing/tasks/d0000000-0000-4000-8000-000000000001/retry`，请求体为 `{"failed_attempt_no":1}`。该正整数取自失败任务的 `attempt_no`，重试不带新批次键，不可改变平台和资料。返回 202。
+
+```json
+{"task_id":"d0000000-0000-4000-8000-000000000001","attempt_no":2,"status":"queued"}
+```
+
+仅当前失败序号可重试。双击、旧序号、非失败任务、其他任务占用、商品已删除或审批版本失效均返回 409，例如 `{"detail":"任务已重试或商品审批版本已变化，请刷新"}`。任务 ID 不存在返回 404。第二次成功后，详情中以下字段发生变化，商品同步变为 `listed`、`version=6`。
+
+```json
+{
+  "attempt_no": 2,
+  "status": "succeeded",
+  "queued_at": "2026-12-20T08:41:00Z",
+  "started_at": "2026-12-20T08:41:01Z",
+  "finished_at": "2026-12-20T08:41:02Z",
+  "error_code": null,
+  "error_message": null,
+  "external_product_id": "mock-jd-44444444-4444-4444-8444-444444444444",
+  "external_url": "https://mock.example.invalid/jd/44444444-4444-4444-8444-444444444444"
+}
+```
+
+`GET /listing/tasks/d0000000-0000-4000-8000-000000000001/attempts` 按 `attempt_no DESC` 返回每次执行人、起止时间和结果。尚未发生的时间点为 `null`。商品物理删除后，任务的 `product_id` 为 `null`，按原 `product_ref` 匹配商品筛选，仍可查历史。
+
+```json
+{
+  "data": [
+    {
+      "attempt_no": 2, "requested_by": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "queued_at": "2026-12-20T08:41:00Z", "started_at": "2026-12-20T08:41:01Z",
+      "finished_at": "2026-12-20T08:41:02Z", "status": "succeeded",
+      "error_code": null, "error_message": null, "outcome_unknown": false
+    },
+    {
+      "attempt_no": 1, "requested_by": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "queued_at": "2026-12-20T08:40:00Z", "started_at": "2026-12-20T08:40:01Z",
+      "finished_at": "2026-12-20T08:40:02Z", "status": "failed",
+      "error_code": "PLATFORM_REJECTED", "error_message": "平台暂时拒绝发布，已确认未创建商品，可重试。",
+      "outcome_unknown": false
+    }
+  ],
+  "count": 2
+}
+```
+
+### 上架适配器
+
+worker 按任务冻结的 `(provider, platform)` 选择实现。内部 `publish(payload, merchant_sku, idempotency_key)` 返回 `{external_product_id, external_url}`，`lookup(idempotency_key)` 区分已发布、确认未发布、结果仍未知。`merchant_sku` 使用稳定的原商品 UUID，同平台重新发布时应更新或恢复原外部商品。`idempotency_key` 使用任务 UUID，整批请求键和尝试序号均不用于平台去重。
+
+| 实现 | 行为 |
+| --- | --- |
+| `mock`（首版默认） | 离线、无凭证，固定返回 `mock-{platform}-{product_ref}` 和 `https://mock.example.invalid/{platform}/{product_ref}`。页面明确标注模拟结果。测试可按任务、尝试序号注入明确失败、超时、成功后丢响应及查单结果，默认成功，不用随机数。 |
+| `real`（扩展口） | 仅注册经授权、支持幂等发布和查单的平台实现，约定按商家 SKU 复用外部商品。地址及凭证仅由 worker 配置，单次请求超时 10 秒。未接入或缺配置时显式失败，禁止回落到模拟发布。启用前须明确远端下架确认流程，本期手动下架只登记本地状态。 |
+
+执行错误通过任务和日志返回。错误信息保留失败阶段与可操作原因，不回传凭证、请求头、上游原文或堆栈。
+
+| 错误码 | 含义与处理 |
+| --- | --- |
+| `PLATFORM_REJECTED`、`ADAPTER_UNAVAILABLE`、`PRODUCT_CHANGED` | 分别为平台明确拒绝、发布前配置不可用、发出前商品版本或状态已变。仅确认未发布且无未决结果时可用，`outcome_unknown=false`。重试仍须满足原审批版本等条件。 |
+| `PLATFORM_TIMEOUT`、`WORKER_TIMEOUT`、`RESULT_UNKNOWN` | 分别为平台调用超时、worker 超时、无法确认结果或安全写回。`outcome_unknown=true`，页面提示「重试将先核对平台结果」。禁止另建任务、手动上架、编辑或删除。查单失败仍保持待确认，详见[恢复规则](schema.md#上架并发与恢复)。 |
