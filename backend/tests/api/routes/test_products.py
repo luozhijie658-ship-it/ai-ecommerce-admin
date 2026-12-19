@@ -27,7 +27,9 @@ PRODUCT = {
 def product_url(client: TestClient, superuser_token_headers: dict[str, str]) -> str:
     response = client.post(PRODUCTS, headers=superuser_token_headers, json=PRODUCT)
     assert response.status_code == 200
-    return PRODUCTS + response.json()["id"]
+    product_id = response.json()["id"]
+    assert isinstance(product_id, str)
+    return PRODUCTS + product_id
 
 
 def test_products_require_login(client: TestClient) -> None:
@@ -262,7 +264,9 @@ def test_search_filters_and_pagination(
             PRODUCTS, headers=normal_user_token_headers, params={**params, **changes}
         )
         assert response.status_code == 200
-        return response.json()
+        result = response.json()
+        assert isinstance(result, dict)
+        return result
 
     first, second = search(), search(skip=100, limit=1)
     assert first["count"] == second["count"] == 101

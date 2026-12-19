@@ -72,3 +72,15 @@ export function productError(error: unknown): string {
   }
   return "请求失败，请稍后重试。"
 }
+
+export function imageGenerationError(error: unknown): string {
+  if (isAxiosError(error) && error.response) {
+    const { status, data } = error.response
+    if (status === 422) return "请检查商品名称、类目和补充描述后重试。"
+    if (status >= 500) {
+      if (typeof data?.detail === "string" && data.detail) return data.detail
+      return "商品图生成失败，请稍后重试。"
+    }
+  }
+  return productError(error)
+}

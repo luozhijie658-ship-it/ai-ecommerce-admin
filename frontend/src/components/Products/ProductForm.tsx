@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { isAxiosError } from "axios"
 import { Sparkles } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { useForm, useFormContext } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
@@ -26,9 +26,10 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { ProductImage } from "./ProductImage"
-import { productError, productQuery } from "./products"
+import { imageGenerationError, productError, productQuery } from "./products"
 
 const price = z
   .string()
@@ -75,10 +76,12 @@ function ProductField({
   name,
   label,
   placeholder,
+  readOnly,
 }: {
   name: Exclude<keyof ProductFields, "image_url">
   label: string
   placeholder: string
+  readOnly?: boolean
 }) {
   const { control } = useFormContext<ProductFields>()
   const isPrice = name === "cost_price" || name === "sale_price"
@@ -93,6 +96,7 @@ function ProductField({
             <Input
               {...field}
               required
+              readOnly={readOnly}
               inputMode={isPrice ? "decimal" : "text"}
               placeholder={placeholder}
             />
@@ -119,7 +123,7 @@ function ImagePreview({ value }: { value: string }) {
     return () => clearTimeout(timer)
   }, [value, src])
   return (
-    <div className="w-20 shrink-0 sm:w-28">
+    <div className="w-20 sm:row-span-3 sm:w-40">
       <ProductImage
         key={src}
         src={src}
@@ -157,6 +161,43 @@ export function ProductForm({ product, onClose, onSaved }: ProductFormProps) {
     },
   })
   const { dirtyFields, isDirty } = form.formState
+  const descriptionId = useId()
+  const [description, setDescription] = useState("")
+  const imageRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => imageRequest.current?.abort(), [])
+
+  function setImage(url: string) {
+    form.setValue("image_url", url, { shouldDirty: true, shouldValidate: true })
+  }
+
+  const generate = useMutation({
+    mutationFn: async (signal: AbortSignal) => {
+      const { name, category } = form.getValues()
+      const { data } = await ProductsService.generateProductImage({
+        signal,
+        body: {
+          name: name.trim(),
+          category: category.trim(),
+          description: description.trim() || undefined,
+        },
+      })
+      return data.image_url
+    },
+    onSuccess: setImage,
+    onSettled: () => {
+      imageRequest.current = null
+    },
+  })
+
+  async function generateImage() {
+    const valid = await form.trigger(["name", "category"], {
+      shouldFocus: true,
+    })
+    if (!valid || imageRequest.current) return
+    imageRequest.current = new AbortController()
+    generate.mutate(imageRequest.current.signal)
+  }
+
   const save = useMutation({
     mutationFn: async (values: ProductFields): Promise<ProductPublic> => {
       const body = { ...values, image_url: values.image_url || null }
@@ -180,7 +221,7 @@ export function ProductForm({ product, onClose, onSaved }: ProductFormProps) {
       }
     },
   })
-  const canSave = !product || isDirty
+  const canSave = !generate.isPending && (!product || isDirty)
   const needsReview =
     product?.status === "approved" || product?.status === "delisted"
 
@@ -192,7 +233,7 @@ export function ProductForm({ product, onClose, onSaved }: ProductFormProps) {
           <DialogDescription>
             {needsReview
               ? "修改商品资料后，需重新审核通过才能上架。"
-              : "审核通过后即可上架。除主图外，所有字段均为必填项。"}
+              : "审核通过后即可上架。主图和补充描述选填，其他字段必填。"}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -207,12 +248,14 @@ export function ProductForm({ product, onClose, onSaved }: ProductFormProps) {
                 name="name"
                 label="商品名称"
                 placeholder="请输入商品名称"
+                readOnly={generate.isPending}
               />
               <div className="grid grid-cols-2 items-start gap-4">
                 <ProductField
                   name="category"
                   label="类目"
                   placeholder="如 杯具"
+                  readOnly={generate.isPending}
                 />
                 <ProductField
                   name="source_platform"
@@ -234,45 +277,70 @@ export function ProductForm({ product, onClose, onSaved }: ProductFormProps) {
                 control={form.control}
                 name="image_url"
                 render={({ field }) => (
-                  <div className="flex items-start gap-3 rounded-xl bg-muted/50 p-3">
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-xl bg-muted/50 p-3">
                     <ImagePreview value={field.value} />
-                    <FormItem className="min-w-0 flex-1">
+                    <FormItem>
                       <FormLabel>主图 URL（选填）</FormLabel>
                       <FormControl>
                         <Input
                           {...field}
                           className="bg-background"
                           type="url"
+                          readOnly={generate.isPending}
                           placeholder="https://example.com/image.jpg"
                         />
                       </FormControl>
                       <FormMessage />
-                      <div className="flex flex-wrap items-center justify-between gap-1">
+                    </FormItem>
+                    <div className="col-span-2 grid gap-2 sm:col-span-1">
+                      <Label htmlFor={descriptionId}>补充描述（选填）</Label>
+                      <Input
+                        id={descriptionId}
+                        className="bg-background"
+                        value={description}
+                        maxLength={1000}
+                        readOnly={generate.isPending}
+                        placeholder="仅用于生图，如白釉、木柄、浅灰背景"
+                        onChange={(event) => setDescription(event.target.value)}
+                      />
+                    </div>
+                    <div className="col-span-2 flex flex-wrap items-center justify-between gap-1 sm:col-span-1">
+                      <LoadingButton
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        loading={generate.isPending}
+                        aria-live="polite"
+                        onClick={generateImage}
+                      >
+                        {generate.isPending ? (
+                          "生成中…"
+                        ) : (
+                          <>
+                            <Sparkles /> AI 生成商品图
+                          </>
+                        )}
+                      </LoadingButton>
+                      {field.value && (
                         <Button
                           type="button"
-                          variant="outline"
+                          variant="ghost"
                           size="sm"
-                          disabled
+                          disabled={generate.isPending}
+                          onClick={() => setImage("")}
                         >
-                          <Sparkles /> AI 生成商品图
+                          清空
                         </Button>
-                        {field.value && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              form.setValue("image_url", "", {
-                                shouldDirty: true,
-                                shouldValidate: true,
-                              })
-                            }
-                          >
-                            清空
-                          </Button>
-                        )}
-                      </div>
-                    </FormItem>
+                      )}
+                    </div>
+                    {generate.isError && (
+                      <p
+                        role="alert"
+                        className="col-span-2 text-sm text-destructive"
+                      >
+                        {imageGenerationError(generate.error)}
+                      </p>
+                    )}
                   </div>
                 )}
               />

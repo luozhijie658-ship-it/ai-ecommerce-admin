@@ -1,16 +1,16 @@
-# 模块 0 与模块 1 进度清单
+# 模块 0、1 和 1.5 进度清单
 
-模块 0 和模块 1 已完成前端适配和隔离环境联调。业务库尚未迁移，历史账号核查仍需完成。按 [数据模型与迁移方案](schema.md) 和 [接口与权限矩阵](api.md) 完成切换后再开放共享商品库。
+模块 0、1 和 1.5 已完成前端适配和隔离环境联调。模块 1.5 复用现有商品主图字段，无需新增数据库迁移。业务库的历史账号核查和模块 0、1 迁移仍需按 [数据模型与迁移方案](schema.md) 和 [接口与权限矩阵](api.md) 完成。
 
 ### 前端验证记录
 
 - TypeScript 类型检查、Biome 检查及 Vite 生产构建通过。构建时用 `--outDir dist` 将产物写入 `frontend/dist/`。
 - Windows 本机 Chrome、开发模式 FastAPI、隔离 PostgreSQL 19 和 Mailpit 环境中，Playwright **64 项通过**。其中[商品库测试](../frontend/tests/products.spec.ts)通过实际接口验证双角色流转、复审、101 条数据分页及 409 冲突处理。[角色变更测试](../frontend/tests/role-change.spec.ts)模拟 403 和身份复核响应，另用模拟 503 验证列表重试。
-- [本地脚本](../frontend/scripts/generate_images.py)已生成登录配图、占位图和三张示例图。商品弹窗中的「AI 生成商品图」按钮暂时禁用，等待后端接口。
+- [本地脚本](../frontend/scripts/generate_images.py)已生成登录配图、占位图和三张示例图。商品弹窗已接入独立的[后台生图接口](api.md#模块-15--后台-ai-生成商品图)。
 
 ### 后端验证记录
 
-- Docker Compose 和 Windows 本机分别运行 pytest，均为 **119 项通过**。Docker 命令和示例运营账号的创建方式见 [后端说明](../backend/README.md#roles-and-products)。
+- 模块 0 和 1 的 Docker Compose 和 Windows 本机 pytest 基线均为 **119 项通过**。模块 1.5 的回归结果见下文。Docker 命令和示例运营账号的创建方式见 [后端说明](../backend/README.md#roles-and-products)。
 - 在隔离库执行 `fe56fa70289e → bcc6a107aa29 → e604155d1b6e`，使用 `pg_dump` 与 `pg_restore` 验证合成数据可恢复，再回退至旧版并重新升级。`alembic check` 未发现模型差异。商品表降级会删除商品数据。
 
 ## 模块 0 · 角色与安全收口
@@ -64,3 +64,22 @@
 - [x] 验证缺令牌 401、运营审核或删除 403、重复或跳步流转 409、非法金额及普通更新夹带状态 422。并发上架只成功一次，失败请求不改数据。
 - [x] 准备 101 条匹配数据，核对名称与三项筛选组合、翻页无重复遗漏、`count` 不随页码变化、无结果和越过末页的不同响应。
 - [x] Playwright 用两种角色走完商品录入、审核、上下架、复审及删除流程，核对按钮与接口权限一致。运行前端构建及端到端回归，结果见上方验证记录。
+
+## 模块 1.5 · 后台 AI 生成商品图
+
+- [x] [Compose](../compose.yml) 仅向后端透传三项可选配置，提供[空占位符](../.env.example)，使用独立的 `product-images` 数据卷。已通过 `docker compose config --quiet`。
+- [x] 在[商品接口](../backend/app/api/routes/products.py)复用登录鉴权，[生图服务](../backend/app/product_images.py)兼容 `inlineData` 和 `inline_data`。校验并保存图片后返回可直接预览的绝对地址。
+- [x] 重建 OpenAPI 客户端，在[新增和编辑弹窗](../frontend/src/components/Products/ProductForm.tsx)接入补充描述、生成等待、预览回填和错误提示。
+- [x] Windows 本机和 Docker 临时容器全量 pytest 均为 **134 项通过**，含原有 119 项和[新增 15 项](../backend/tests/api/routes/test_product_images.py)。测试使用隔离 PostgreSQL 数据库，覆盖未登录、双角色生图、参数校验、缺配置、拒绝明文 HTTP、网络异常、超时和静态图片读取。Docker 镜像构建通过，测试容器中三项 Gemini 配置均留空。
+- [x] TypeScript、改动文件的 Biome 检查和 Vite 生产构建通过。Chrome 下 Playwright 登录准备及[商品库 5 项测试](../frontend/tests/products.spec.ts)通过，验证等待时禁止重复提交、成功后换图保存并触发复审、失败保留原图。
+- [x] 另用 Chrome 从新增商品弹窗请求真实后端，仅模拟 Gemini 上游。确认 WebP 文件能在弹窗预览，保存并刷新列表后仍可加载。所有测试均未使用真实生图额度。
+
+### 本机试用
+
+已有模块 1 数据库的环境可在项目根目录执行以下命令。它会重新构建包含前端的后端镜像并载入 `.env`。首次部署请先按[后端说明](../backend/README.md#roles-and-products)完成数据库准备。
+
+```sh
+docker compose up -d --build --wait backend
+```
+
+从 [商品库](http://localhost:8000/products) 登录，新增商品或编辑未上架商品。填写名称和类目，可选填补充描述，点击「AI 生成商品图」。确认预览后点「保存」。真实请求会使用已配置的 Gemini 额度。

@@ -1,10 +1,13 @@
 from pathlib import Path
+from uuid import UUID
 
 import sentry_sdk
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
 from starlette.middleware.cors import CORSMiddleware
 
+from app import product_images
 from app.api.main import api_router
 from app.core.config import settings
 
@@ -33,4 +36,14 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
+
+
+@app.get("/media/products/{image_id}.webp", tags=["products"], include_in_schema=False)
+def product_image(image_id: UUID) -> FileResponse:
+    path = product_images.image_path(image_id)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="商品图不存在。")
+    return FileResponse(path, media_type="image/webp")
+
+
 app.frontend("/", directory=FRONTEND_DIR)

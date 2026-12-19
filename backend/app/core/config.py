@@ -5,6 +5,7 @@ from pydantic import (
     EmailStr,
     HttpUrl,
     PostgresDsn,
+    SecretStr,
     computed_field,
     field_validator,
     model_validator,
@@ -29,6 +30,9 @@ class Settings(BaseSettings):
     PROJECT_NAME: str
     SENTRY_DSN: HttpUrl | None = None
     DATABASE_URL: PostgresDsn
+    GEMINI_API_BASE_URL: str = ""
+    GEMINI_API_KEY: SecretStr = SecretStr("")
+    GEMINI_IMAGE_MODEL: str = ""
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

@@ -1,10 +1,11 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, StringConstraints
 from sqlmodel import Session, col, func, select
 
+from app import product_images
 from app.api.deps import (
     CurrentUser,
     SessionDep,
@@ -15,12 +16,15 @@ from app.models import (
     Message,
     Product,
     ProductCreate,
+    ProductImageRequest,
+    ProductImageResponse,
     ProductLabel,
     ProductPublic,
     ProductsPublic,
     ProductStatus,
     ProductStatusUpdate,
     ProductUpdate,
+    UserRole,
     get_datetime_utc,
 )
 
@@ -91,6 +95,22 @@ def read_products(
         data=[ProductPublic.model_validate(product) for product in products],
         count=count,
     )
+
+
+@router.post("/generate-image")
+def generate_product_image(
+    request: Request,
+    body: ProductImageRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+) -> ProductImageResponse:
+    if current_user.role not in (UserRole.ADMIN, UserRole.OPERATOR):
+        raise HTTPException(status_code=403, detail="没有生成商品图的权限。")
+    # Release the authentication query's connection before waiting for Gemini.
+    session.close()
+    image_id = product_images.generate(body)
+    url = request.url_for("product_image", image_id=image_id)
+    return ProductImageResponse(image_url=str(url))
 
 
 @router.get(

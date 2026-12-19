@@ -197,6 +197,20 @@ class ProductCreate(ProductBase):
     model_config = REQUEST_CONFIG
 
 
+class ProductImageRequest(SQLModel):
+    model_config = REQUEST_CONFIG
+
+    name: ProductName
+    category: ProductLabel
+    description: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] | None
+    ) = None
+
+
+class ProductImageResponse(SQLModel):
+    image_url: ImageUrl
+
+
 class ProductUpdate(SQLModel):
     model_config = REQUEST_CONFIG
 

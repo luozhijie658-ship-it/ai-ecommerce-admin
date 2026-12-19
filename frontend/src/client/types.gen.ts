@@ -189,6 +189,34 @@ export type ProductCreate = {
 };
 
 /**
+ * ProductImageRequest
+ */
+export type ProductImageRequest = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Description
+     */
+    description?: string | null;
+};
+
+/**
+ * ProductImageResponse
+ */
+export type ProductImageResponse = {
+    /**
+     * Image Url
+     */
+    image_url: string;
+};
+
+/**
  * ProductPublic
  */
 export type ProductPublic = {
@@ -1077,6 +1105,31 @@ export type productsCreateProductResponses = {
 };
 
 export type productsCreateProductResponse = productsCreateProductResponses[keyof productsCreateProductResponses];
+
+export type productsGenerateProductImageData = {
+    body: ProductImageRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/products/generate-image';
+};
+
+export type productsGenerateProductImageErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type productsGenerateProductImageError = productsGenerateProductImageErrors[keyof productsGenerateProductImageErrors];
+
+export type productsGenerateProductImageResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductImageResponse;
+};
+
+export type productsGenerateProductImageResponse = productsGenerateProductImageResponses[keyof productsGenerateProductImageResponses];
 
 export type productsDeleteProductData = {
     body?: never;

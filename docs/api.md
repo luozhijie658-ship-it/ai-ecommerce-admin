@@ -1,8 +1,10 @@
 # 接口、菜单与商品审核
 
-**设计稿，尚未实施。** 本文区分模板现状和目标权限。用户与商品字段见 [数据模型](schema.md)，验证步骤见 [进度清单](progress.md)。接口统一使用 `settings.API_V1_STR`，默认前缀为 `/api/v1`，下表省略此前缀。
+本文记录模块 0、1 和 1.5 的接口与权限。用户与商品字段见 [数据模型](schema.md)，验证步骤见 [进度清单](progress.md)。业务接口统一使用 `settings.API_V1_STR`，默认前缀为 `/api/v1`，下表省略此前缀。
 
 ## 模板现状
+
+下表保留改造前的模板行为，供迁移时对照。
 
 | 位置 | 当前行为 | 目标设计 |
 | --- | --- | --- |
@@ -30,7 +32,7 @@
 | 方法与路径 | admin 管理员 | operator 运营 |
 | --- | --- | --- |
 | `POST /login/access-token`、`POST /password-recovery/{email}`、`POST /reset-password/`、`GET /utils/health-check/` | 公开，重置须有效重置令牌 | 同左 |
-| `POST /users/signup` | 已规划移除 | 已规划移除 |
+| `POST /users/signup` | 已移除 | 已移除 |
 | `POST /login/test-token`、`GET /users/me` | 本人，返回含 `role` 的 `UserPublic` | 同左 |
 | `PATCH /users/me`、`PATCH /users/me/password` | 本人资料、密码 | 同左 |
 | `DELETE /users/me` | 禁止 | 允许自删，沿用模板 |
@@ -74,6 +76,7 @@
 | `GET /products/` | 查询参数 → `ProductsPublic` | 全库 | 全库 |
 | `GET /products/{id}` | UUID → `ProductPublic` | 允许 | 允许 |
 | `POST /products/` | `ProductCreate` → `ProductPublic` | 创建待审核商品 | 同左 |
+| `POST /products/generate-image` | `ProductImageRequest` → `ProductImageResponse` | 生成主图 | 同左 |
 | `PUT /products/{id}` | `ProductUpdate` → `ProductPublic` | 非上架状态可编辑 | 同左 |
 | `PATCH /products/{id}/status` | `ProductStatusUpdate` → `ProductPublic` | 审核、上架、下架、重新上架 | 上架、下架、重新上架 |
 | `DELETE /products/{id}` | UUID → `Message` | 仅非上架状态可物理删除 | 禁止 |
@@ -121,3 +124,38 @@
 - 待审核时编辑仍为待审核。资料无实质变化时保留原状态及更新时间。上架中编辑或由管理员删除均返回 409，须先下架。下架后改动资料须再次审核才能上架。
 - 重复设置当前状态、跳过审核上架、通过状态接口直接退回待审核等表外流转均返回 409。运营尝试审核或删除返回 403。商品不存在返回 404。非法 UUID、枚举、金额或分页参数等输入错误返回 422。
 - 编辑、流转和删除在同一事务内锁定目标行，按数据库最新状态校验，再写入并提交。资料、状态和 `updated_at` 同步更新，失败则回滚。并发重复上架最多成功一次，其余返回 409。前端按角色与当前状态共同显示操作，冲突时刷新详情和列表。
+
+## 模块 1.5 · 后台 AI 生成商品图
+
+已登录且启用的管理员和运营均可调用 `POST /api/v1/products/generate-image`。请求使用 Bearer 令牌，JSON 只接收以下三个字段。名称和类目去除首尾空白后必填，分别限 255 和 100 个字符。补充描述可省略或为 `null`，最长 1000 个字符。
+
+```json
+{
+  "name": "白瓷马克杯",
+  "category": "杯具",
+  "description": "白釉、木柄，浅灰背景，柔和侧光"
+}
+```
+
+后端向 Gemini 中转服务请求 1:1 商品图，校验返回的 PNG、JPEG 或 WebP 数据，转换为最长边不超过 1600 像素的 WebP。成功返回 200，`image_url` 使用当前请求的协议和主机。以下为本机响应示例。
+
+```json
+{
+  "image_url": "http://localhost:8000/media/products/9fa35491-2aed-41f8-b19d-92a5291eeda5.webp"
+}
+```
+
+- `GET /media/products/{image_id}.webp` 可直接预览，无需令牌，不含 API 前缀。文件名使用随机 UUID，不存在的图片返回 404。共享环境请从所有用户都能访问的域名调用生图接口，反向代理应正确转发主机名和协议。
+- 生图不创建或修改商品。弹窗回填主图并刷新预览，补充描述不会写入商品。点击「保存」后才提交 `image_url`，实际换图仍遵循[复审规则](#商品状态流转)。失败时保留原图。取消编辑或替换主图不会删除已生成的文件。
+- 在根目录 `.env` 设置 `GEMINI_API_BASE_URL`（HTTPS 中转地址，不含 `/v1beta/models/...`）、`GEMINI_API_KEY`、`GEMINI_IMAGE_MODEL`（模型名称）。三项只传给后端，允许留空启动。密钥仅通过 `x-goog-api-key` 请求头发送，上游错误正文不会透传。连接超时为 10 秒，读取超时为 180 秒。
+- 文件保存在 `backend/data/product-images/`，Docker 使用命名卷 `product-images` 挂载到 `/app/backend/data/product-images`。重建容器保留图片，备份时需单独备份该卷。
+
+鉴权错误沿用[账号规则](#账号保护与错误处理)。其余错误通过 `detail` 返回。
+
+| HTTP 状态 | 原因 |
+| --- | --- |
+| 422 | 名称、类目或补充描述不符合要求，或携带了额外字段 |
+| 500 | 生成的图片无法保存到磁盘 |
+| 502 | 上游连接失败、返回非成功状态或未提供有效图片 |
+| 503 | 生图配置缺失或地址不符合要求 |
+| 504 | 等待上游超时 |

@@ -48,6 +48,8 @@ services:
 
   backend:
     image: backend:latest
+    volumes:
+      - product-images:/app/backend/data/product-images
     depends_on:
       db:
         condition: service_healthy
@@ -63,6 +65,9 @@ services:
       EMAILS_FROM_EMAIL: ${EMAILS_FROM_EMAIL}
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/app
       SENTRY_DSN: ${SENTRY_DSN:-}
+      GEMINI_API_BASE_URL: ${GEMINI_API_BASE_URL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-}
 
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/utils/health-check/"]
@@ -86,3 +91,4 @@ services:
 
 volumes:
   app-db-data:
+  product-images:

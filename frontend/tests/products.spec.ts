@@ -8,6 +8,8 @@ import { logInUser } from "./utils/user"
 const button = (scope: Page | Locator, name: string) =>
   scope.getByRole("button", { name, exact: true })
 
+const generateImage = "**/api/v1/products/generate-image"
+
 // The pagination fixture changes the contents of the first page.
 test.describe.configure({ mode: "default" })
 
@@ -33,18 +35,18 @@ test("Operators and admins share products and follow the review lifecycle", asyn
   try {
     await logInUser(operator, email, password)
     await operator.goto("/products")
-    const image = new URL("/images/sample-mug.webp", operator.url()).href
+    const original = new URL("/images/sample-mug.webp", operator.url()).href
     await button(operator, "新增商品").click()
     await form.getByLabel("商品名称").fill(name)
     await form.getByLabel("类目").fill("杯具")
     await form.getByLabel("来源平台").fill("1688")
     await form.getByLabel("成本价").fill("12.50")
     await form.getByLabel("售价").fill("29.90")
-    await form.getByLabel("主图 URL").fill(image)
-    await expect(button(form, "AI 生成商品图")).toBeDisabled()
+    await form.getByLabel("主图 URL").fill(original)
+    await expect(button(form, "AI 生成商品图")).toBeEnabled()
     await expect(form.getByAltText("商品主图预览")).toHaveAttribute(
       "src",
-      image,
+      original,
     )
 
     const created = operator.waitForResponse(
@@ -59,7 +61,7 @@ test("Operators and admins share products and follow the review lifecycle", asyn
       source_platform: "1688",
       cost_price: "12.50",
       sale_price: "29.90",
-      image_url: image,
+      image_url: original,
     })
     await expect(operatorRow).toContainText("待审核")
     await expect(button(operatorRow, "审核通过")).toHaveCount(0)
@@ -79,6 +81,27 @@ test("Operators and admins share products and follow the review lifecycle", asyn
     // Changing an approved product requires a new review.
     await button(adminRow, "编辑").click()
     await expect(adminDialog).toContainText("重新审核")
+    const image = `${original}?generated=1`
+    const description = "浅色背景，柔和侧光"
+    await admin.route(generateImage, async (route) => {
+      expect(route.request().method()).toBe("POST")
+      expect(route.request().postDataJSON()).toEqual({
+        name,
+        category: "杯具",
+        description,
+      })
+      await expect(button(adminDialog, "生成中…")).toBeDisabled()
+      await expect(button(adminDialog, "保存")).toBeDisabled()
+      await route.fulfill({ json: { image_url: image } })
+    })
+    await adminDialog.getByLabel("补充描述").fill(description)
+    await button(adminDialog, "AI 生成商品图").click()
+    await expect(adminDialog.getByLabel("主图 URL")).toHaveValue(image)
+    await expect(adminDialog.getByAltText("商品主图预览")).toHaveAttribute(
+      "src",
+      image,
+    )
+    await expect(button(adminDialog, "保存")).toBeEnabled()
     await adminDialog.getByLabel("售价").fill("32.90")
     await button(adminDialog, "保存").click()
     await expect(adminRow).toContainText("待审核")
@@ -137,6 +160,39 @@ test("Operators and admins share products and follow the review lifecycle", asyn
   } finally {
     await operator.close()
   }
+})
+
+test("Generation validates the product and keeps the original image on failure", async ({
+  page,
+}) => {
+  const detail = "生图服务暂时不可用，请稍后重试。"
+  let requests = 0
+  await page.route(generateImage, (route) => {
+    requests++
+    return route.fulfill({ status: 502, json: { detail } })
+  })
+  await page.goto("/products")
+  await button(page, "新增商品").click()
+  const form = page.getByRole("dialog")
+  const generate = button(form, "AI 生成商品图")
+  await generate.click()
+  await expect(form.getByText("请输入商品名称")).toBeVisible()
+  await expect(form.getByText("请输入类目")).toBeVisible()
+  expect(requests).toBe(0)
+
+  const original = new URL("/images/sample-lamp.webp", page.url()).href
+  await form.getByLabel("商品名称").fill("台灯")
+  await form.getByLabel("类目").fill("灯具")
+  await form.getByLabel("主图 URL").fill(original)
+  await generate.click()
+  await expect(form.getByRole("alert")).toContainText(detail)
+  expect(requests).toBe(1)
+  await expect(generate).toBeEnabled()
+  await expect(form.getByLabel("主图 URL")).toHaveValue(original)
+  await expect(form.getByAltText("商品主图预览")).toHaveAttribute(
+    "src",
+    original,
+  )
 })
 
 test("Reject invalid prices and image URLs before submission", async ({
