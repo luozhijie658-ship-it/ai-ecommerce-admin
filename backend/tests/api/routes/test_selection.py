@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from threading import Barrier
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -349,8 +349,8 @@ def test_switch_to_real_provider_and_retry_errors(
     assert changed.json()["provider"] == "real"
     monkeypatch.setattr(settings, "SELECTION_API_BASE_URL", "https://upstream.test")
     monkeypatch.setattr(settings, "SELECTION_API_KEY", SecretStr(""))
-    upstream = Mock()
-    monkeypatch.setattr(httpx, "get", upstream)
+    upstream = AsyncMock()
+    monkeypatch.setattr(httpx.AsyncClient, "get", upstream)
     missing = run_task(client, db, operator, task)
     assert missing["status"] == "failed" and missing["error"]
     upstream.assert_not_called()

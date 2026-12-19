@@ -6,7 +6,11 @@ import { logInUser } from "./utils/user"
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
-const resetPath = "/reset-password?token="
+function getResetLink(emailHtml: string) {
+  const link = emailHtml.match(/\/reset-password#token=([^"]+)/)
+  if (!link) throw new Error("Missing reset link with a token in the fragment")
+  return { url: link[0], token: link[1] }
+}
 
 test("Password Recovery title is visible", async ({ page }) => {
   await page.goto("/recover-password")
@@ -49,25 +53,31 @@ test("User can reset password successfully using the link", async ({
     query: `to:${email}`,
   })
 
-  expect(emailHtml).toContain(resetPath)
-  const resetUrl = emailHtml.match(/\/reset-password\?token=[^"]+/)?.[0]
-  expect(resetUrl).toBeDefined()
-
-  // Set the new password and confirm it
-  await page.goto(resetUrl!)
+  const { url, token } = getResetLink(emailHtml)
+  const requestUrls: string[] = []
+  page.on("request", (req) => requestUrls.push(req.url()))
+  await page.goto(url)
 
   await page.getByTestId("new-password-input").fill(newPassword)
   await page.getByTestId("confirm-password-input").fill(newPassword)
   await page.getByRole("button", { name: "Reset Password" }).click()
   await expect(page.getByText("Password updated successfully")).toBeVisible()
+  expect(requestUrls.some((requestUrl) => requestUrl.includes(token))).toBe(
+    false,
+  )
 
   // Check if the user is able to login with the new password
   await logInUser(page, email, newPassword)
 })
 
+test("Missing reset token redirects to login", async ({ page }) => {
+  await page.goto("/reset-password")
+  await expect(page).toHaveURL("/login")
+})
+
 test("Expired or invalid reset link", async ({ page }) => {
   const password = randomPassword()
-  const invalidUrl = "/reset-password?token=invalidtoken"
+  const invalidUrl = "/reset-password#token=invalidtoken"
 
   await page.goto(invalidUrl)
 
@@ -93,12 +103,8 @@ test("Weak new password validation", async ({ page, request }) => {
     query: `to:${email}`,
   })
 
-  expect(emailHtml).toContain(resetPath)
-  const resetUrl = emailHtml.match(/\/reset-password\?token=[^"]+/)?.[0]
-  expect(resetUrl).toBeDefined()
-
   // Set a weak new password
-  await page.goto(resetUrl!)
+  await page.goto(getResetLink(emailHtml).url)
   await page.getByTestId("new-password-input").fill(weakPassword)
   await page.getByTestId("confirm-password-input").fill(weakPassword)
   await page.getByRole("button", { name: "Reset Password" }).click()

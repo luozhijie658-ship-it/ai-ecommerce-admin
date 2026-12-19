@@ -1,5 +1,7 @@
 """Offline samples and server-configured HTTP sources for the automation worker."""
 
+import asyncio
+from contextlib import closing
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Annotated
@@ -16,6 +18,10 @@ from pydantic import (
 
 from app.core.config import settings
 from app.models import Price, ProductCreate
+
+HTTP_TIMEOUT = 10.0
+# Leave 100 ms of the overall budget for timer scheduling and connection cleanup.
+REQUEST_TIMEOUT = HTTP_TIMEOUT - 0.1
 
 
 class ProviderError(Exception):
@@ -131,6 +137,20 @@ class MockProvider:
         }
 
 
+async def _get(
+    url: httpx.URL, token: str, params: dict[str, str | int]
+) -> httpx.Response:
+    # HTTPX resets its timeout for each operation, including each body read.
+    async with asyncio.timeout(REQUEST_TIMEOUT), httpx.AsyncClient() as client:
+        return await client.get(
+            url,
+            params=params,
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=HTTP_TIMEOUT,
+            follow_redirects=False,
+        )
+
+
 def _request(
     base: str, key: SecretStr, endpoint: str, params: dict[str, str | int]
 ) -> object:
@@ -149,16 +169,14 @@ def _request(
             or url.fragment
         ):
             raise ProviderError("请检查数据源 HTTPS 地址及凭证配置")
-        response = httpx.get(
-            url.copy_with(path=f"{url.path.rstrip('/')}/{endpoint}"),
-            params=params,
-            headers={"Authorization": f"Bearer {token}"},
-            timeout=10.0,
-            follow_redirects=False,
-        )
+        url = url.copy_with(path=f"{url.path.rstrip('/')}/{endpoint}")
+        # Unlike asyncio.run(), loop.close() won't wait for a stalled DNS lookup
+        # in the default executor after the request has been cancelled.
+        with closing(asyncio.new_event_loop()) as loop:
+            response = loop.run_until_complete(_get(url, token, params))
     except httpx.InvalidURL, UnicodeError:
         raise ProviderError("数据源配置无效") from None
-    except httpx.TimeoutException:
+    except TimeoutError, httpx.TimeoutException:
         raise ProviderError("请求数据源超时，请稍后重试") from None
     except httpx.HTTPError:
         raise ProviderError("无法访问数据源，请检查网络或配置") from None

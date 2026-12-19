@@ -25,10 +25,6 @@ import { isLoggedIn } from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
 
-const searchSchema = z.object({
-  token: z.string().catch(""),
-})
-
 const formSchema = z
   .object({
     new_password: z
@@ -48,14 +44,15 @@ type FormData = z.infer<typeof formSchema>
 
 export const Route = createFileRoute("/reset-password")({
   component: ResetPassword,
-  validateSearch: searchSchema,
-  beforeLoad: async ({ search }) => {
+  beforeLoad: ({ location }) => {
     if (isLoggedIn()) {
       throw redirect({ to: "/" })
     }
-    if (!search.token) {
+    const token = new URLSearchParams(location.hash).get("token")
+    if (!token) {
       throw redirect({ to: "/login" })
     }
+    return { token }
   },
   head: () => ({
     meta: [
@@ -67,7 +64,7 @@ export const Route = createFileRoute("/reset-password")({
 })
 
 function ResetPassword() {
-  const { token } = Route.useSearch()
+  const { token } = Route.useRouteContext()
   const { showSuccessToast, showErrorToast } = useCustomToast()
   const navigate = useNavigate()
 

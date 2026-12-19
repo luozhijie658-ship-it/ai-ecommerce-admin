@@ -1,6 +1,8 @@
+import asyncio
 import secrets
+from collections.abc import AsyncIterator
 from decimal import Decimal
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -20,8 +22,9 @@ QUOTE = {
 
 @pytest.fixture
 def upstream(monkeypatch: pytest.MonkeyPatch) -> Mock:
-    get = Mock()
-    monkeypatch.setattr(httpx, "get", get)
+    client = AsyncMock(spec=httpx.AsyncClient)
+    client.__aenter__.return_value = client
+    monkeypatch.setattr(httpx, "AsyncClient", lambda: client)
     for module in ("SELECTION", "COMPARISON"):
         monkeypatch.setattr(
             settings, f"{module}_API_BASE_URL", f"https://{module.lower()}.test/v1/"
@@ -29,7 +32,36 @@ def upstream(monkeypatch: pytest.MonkeyPatch) -> Mock:
         monkeypatch.setattr(
             settings, f"{module}_API_KEY", SecretStr(secrets.token_urlsafe())
         )
+    get: AsyncMock = client.get
     return get
+
+
+def test_request_deadline_cancels_slow_body(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Each chunk arrives well within the read timeout, but the body takes too long.
+    cancelled = False
+
+    class SlowBody(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            nonlocal cancelled
+            try:
+                for chunk in (b'{"data":', b"[", b"]", b"}"):
+                    await asyncio.sleep(0.04)
+                    yield chunk
+            except asyncio.CancelledError:
+                cancelled = True
+                raise
+
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, stream=SlowBody()))
+    client = httpx.AsyncClient(transport=transport)
+    monkeypatch.setattr(httpx, "AsyncClient", lambda: client)
+    monkeypatch.setattr(providers, "REQUEST_TIMEOUT", 0.1)
+    monkeypatch.setattr(settings, "SELECTION_API_BASE_URL", "https://selection.test")
+    monkeypatch.setattr(
+        settings, "SELECTION_API_KEY", SecretStr(secrets.token_urlsafe())
+    )
+    with pytest.raises(ProviderError, match="请求数据源超时"):
+        fetch_hot("real", None, 1)
+    assert cancelled and client.is_closed
 
 
 def test_offline_samples(monkeypatch: pytest.MonkeyPatch, upstream: Mock) -> None:

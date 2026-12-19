@@ -1,5 +1,13 @@
+import logging
+import re
+import socket
+from threading import Thread
 from unittest.mock import patch
 
+import httpx
+import pytest
+import uvicorn
+from fastapi import Response
 from fastapi.testclient import TestClient
 from pwdlib.hashers.bcrypt import BcryptHasher
 from sqlmodel import Session
@@ -8,7 +16,7 @@ from app.core.config import settings
 from app.core.security import get_password_hash, verify_password
 from app.crud import create_user
 from app.models import User, UserCreate
-from app.utils import generate_password_reset_token
+from app.utils import generate_password_reset_token, generate_reset_password_email
 from tests.utils.utils import random_email, random_lower_string
 
 
@@ -93,6 +101,38 @@ def test_recovery_password_user_not_exists(client: TestClient) -> None:
     assert r.json() == {
         "message": "If that email is registered, we sent a password recovery link"
     }
+
+
+def test_reset_link_keeps_token_out_of_access_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    email = random_email()
+    token = generate_password_reset_token(email)
+    # Use a real HTTP request and Uvicorn's access logger without requiring a UI build.
+    config = uvicorn.Config(Response(), log_config=None, lifespan="off", ws="none")
+    server = uvicorn.Server(config)
+    with socket.create_server(("127.0.0.1", 0)) as sock:
+        host = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        with patch.object(settings, "FRONTEND_HOST", host):
+            html = generate_reset_password_email(email, email, token).html_content
+        link = re.search(r'href="([^"]+/reset-password[^"]*)"', html)
+        assert link
+
+        caplog.set_level(logging.INFO, logger="uvicorn.access")
+        thread = Thread(target=server.run, kwargs={"sockets": [sock]})
+        thread.start()
+        try:
+            assert httpx.get(link[1], trust_env=False).status_code == 200
+        finally:
+            server.should_exit = True
+            thread.join()
+
+    access_log = "\n".join(
+        r.getMessage() for r in caplog.records if r.name == "uvicorn.access"
+    )
+    assert "GET /reset-password HTTP/" in access_log
+    assert token not in access_log
+    assert link[1] == f"{host}/reset-password#token={token}"
 
 
 def test_reset_password(client: TestClient, db: Session) -> None:
