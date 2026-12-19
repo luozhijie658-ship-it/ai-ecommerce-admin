@@ -1,4 +1,11 @@
-import { Briefcase, Home, Package, Users } from "lucide-react"
+import {
+  Briefcase,
+  ChartNoAxesCombined,
+  Home,
+  Package,
+  ScanSearch,
+  Users,
+} from "lucide-react"
 
 import { SidebarAppearance } from "@/components/Common/Appearance"
 import { Logo } from "@/components/Common/Logo"
@@ -15,6 +22,8 @@ import { User } from "./User"
 const baseItems: Item[] = [
   { icon: Home, title: "Dashboard", path: "/" },
   { icon: Package, title: "商品库管理", path: "/products" },
+  { icon: ScanSearch, title: "自动选品", path: "/selection" },
+  { icon: ChartNoAxesCombined, title: "自动比价", path: "/comparison" },
   { icon: Briefcase, title: "Items", path: "/items" },
 ]
 

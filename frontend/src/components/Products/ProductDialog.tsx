@@ -4,6 +4,7 @@ import { useEffect } from "react"
 import { toast } from "sonner"
 
 import { type ProductPublic, ProductsService } from "@/client"
+import { ComparisonPanel } from "@/components/Comparison/ComparisonPanel"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -14,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { LoadingButton } from "@/components/ui/loading-button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ProductForm } from "./ProductForm"
 import { ProductImage } from "./ProductImage"
 import { ProductBadge } from "./ProductTable"
@@ -57,10 +59,10 @@ function Details({ product }: { product: ProductPublic }) {
 
 interface ProductDialogProps {
   id: string
-  mode: "detail" | "edit" | "delete"
+  mode: "detail" | "comparison" | "edit" | "delete"
   admin: boolean
   onClose: () => void
-  onSaved: (product: ProductPublic) => void
+  onSaved?: (product: ProductPublic) => void
 }
 
 export function ProductDialog({
@@ -68,7 +70,7 @@ export function ProductDialog({
   mode,
   admin,
   onClose,
-  onSaved,
+  onSaved = onClose,
 }: ProductDialogProps) {
   const client = useQueryClient()
   const detail = useQuery({ ...productQuery(id), refetchOnWindowFocus: false })
@@ -76,11 +78,12 @@ export function ProductDialog({
   const missing =
     isAxiosError(detail.error) && detail.error.response?.status === 404
   const listed = product?.status === "listed"
+  const viewing = mode === "detail" || mode === "comparison"
   useEffect(() => {
-    if (missing || (listed && mode !== "detail")) {
+    if (missing || (listed && !viewing)) {
       client.invalidateQueries({ queryKey: ["products", "list"] })
     }
-  }, [client, missing, listed, mode])
+  }, [client, missing, listed, viewing])
 
   const remove = useMutation({
     mutationFn: () => ProductsService.deleteProduct({ path: { id } }),
@@ -111,7 +114,13 @@ export function ProductDialog({
       open
       onOpenChange={(open) => !open && !remove.isPending && onClose()}
     >
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent
+        className={
+          viewing
+            ? "max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-4xl"
+            : "max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        }
+      >
         <DialogHeader>
           <DialogTitle>
             {mode === "delete"
@@ -134,8 +143,22 @@ export function ProductDialog({
               </Button>
             )}
           </>
-        ) : mode === "detail" ? (
-          <Details product={product} />
+        ) : viewing ? (
+          <Tabs defaultValue={mode} className="min-w-0 gap-4">
+            <TabsList aria-label="商品详情">
+              <TabsTrigger value="detail">商品资料</TabsTrigger>
+              <TabsTrigger value="comparison">自动比价</TabsTrigger>
+            </TabsList>
+            <TabsContent value="detail" className="space-y-4">
+              <Details product={product} />
+            </TabsContent>
+            <TabsContent value="comparison" className="min-w-0 space-y-4">
+              <DialogDescription className="break-all text-base font-medium text-foreground">
+                {product.name}
+              </DialogDescription>
+              <ComparisonPanel productId={id} admin={admin} />
+            </TabsContent>
+          </Tabs>
         ) : listed ? (
           <DialogDescription>商品已上架，请先下架再操作。</DialogDescription>
         ) : !admin ? (

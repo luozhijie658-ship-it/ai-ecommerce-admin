@@ -2,7 +2,7 @@
 
 import { type Client, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productsCreateProductData, productsCreateProductErrors, productsCreateProductResponses, productsDeleteProductData, productsDeleteProductErrors, productsDeleteProductResponses, productsGenerateProductImageData, productsGenerateProductImageErrors, productsGenerateProductImageResponses, productsReadProductData, productsReadProductErrors, productsReadProductResponses, productsReadProductsData, productsReadProductsErrors, productsReadProductsResponses, productsUpdateProductData, productsUpdateProductErrors, productsUpdateProductResponses, productsUpdateProductStatusData, productsUpdateProductStatusErrors, productsUpdateProductStatusResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { comparisonCreateTargetData, comparisonCreateTargetErrors, comparisonCreateTargetResponses, comparisonListTargetsData, comparisonListTargetsErrors, comparisonListTargetsResponses, comparisonReadComparisonData, comparisonReadComparisonErrors, comparisonReadComparisonResponses, comparisonReadComparisonRunData, comparisonReadComparisonRunErrors, comparisonReadComparisonRunResponses, comparisonReadPriceHistoryData, comparisonReadPriceHistoryErrors, comparisonReadPriceHistoryResponses, comparisonRefreshComparisonData, comparisonRefreshComparisonErrors, comparisonRefreshComparisonResponses, comparisonUpdateTargetData, comparisonUpdateTargetErrors, comparisonUpdateTargetResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productsCreateProductData, productsCreateProductErrors, productsCreateProductResponses, productsDeleteProductData, productsDeleteProductErrors, productsDeleteProductResponses, productsGenerateProductImageData, productsGenerateProductImageErrors, productsGenerateProductImageResponses, productsReadProductData, productsReadProductErrors, productsReadProductResponses, productsReadProductsData, productsReadProductsErrors, productsReadProductsResponses, productsUpdateProductData, productsUpdateProductErrors, productsUpdateProductResponses, productsUpdateProductStatusData, productsUpdateProductStatusErrors, productsUpdateProductStatusResponses, selectionCreateTaskData, selectionCreateTaskErrors, selectionCreateTaskResponses, selectionImportCandidateData, selectionImportCandidateErrors, selectionImportCandidateResponses, selectionReadCandidatesData, selectionReadCandidatesErrors, selectionReadCandidatesResponses, selectionReadRunData, selectionReadRunErrors, selectionReadRunResponses, selectionReadRunsData, selectionReadRunsErrors, selectionReadRunsResponses, selectionReadTasksData, selectionReadTasksErrors, selectionReadTasksResponses, selectionSubmitRunData, selectionSubmitRunErrors, selectionSubmitRunResponses, selectionUpdateTaskData, selectionUpdateTaskErrors, selectionUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -445,6 +445,206 @@ export class ProductsService {
                 'Content-Type': 'application/json',
                 ...options.headers
             }
+        });
+    }
+}
+
+export class SelectionService {
+    /**
+     * Read Tasks
+     */
+    public static readTasks<ThrowOnError extends boolean = true>(options?: Options<selectionReadTasksData, ThrowOnError>) {
+        return (options?.client ?? client).get<selectionReadTasksResponses, selectionReadTasksErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/selection/tasks/',
+            ...options
+        });
+    }
+
+    /**
+     * Create Task
+     */
+    public static createTask<ThrowOnError extends boolean = true>(options: Options<selectionCreateTaskData, ThrowOnError>) {
+        return (options.client ?? client).post<selectionCreateTaskResponses, selectionCreateTaskErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/selection/tasks/',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Update Task
+     */
+    public static updateTask<ThrowOnError extends boolean = true>(options: Options<selectionUpdateTaskData, ThrowOnError>) {
+        return (options.client ?? client).patch<selectionUpdateTaskResponses, selectionUpdateTaskErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/selection/tasks/{task_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Submit Run
+     */
+    public static submitRun<ThrowOnError extends boolean = true>(options: Options<selectionSubmitRunData, ThrowOnError>) {
+        return (options.client ?? client).post<selectionSubmitRunResponses, selectionSubmitRunErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/selection/tasks/{task_id}/runs',
+            ...options
+        });
+    }
+
+    /**
+     * Read Runs
+     */
+    public static readRuns<ThrowOnError extends boolean = true>(options?: Options<selectionReadRunsData, ThrowOnError>) {
+        return (options?.client ?? client).get<selectionReadRunsResponses, selectionReadRunsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/selection/runs/',
+            ...options
+        });
+    }
+
+    /**
+     * Read Run
+     */
+    public static readRun<ThrowOnError extends boolean = true>(options: Options<selectionReadRunData, ThrowOnError>) {
+        return (options.client ?? client).get<selectionReadRunResponses, selectionReadRunErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/selection/runs/{run_id}',
+            ...options
+        });
+    }
+
+    /**
+     * Read Candidates
+     */
+    public static readCandidates<ThrowOnError extends boolean = true>(options?: Options<selectionReadCandidatesData, ThrowOnError>) {
+        return (options?.client ?? client).get<selectionReadCandidatesResponses, selectionReadCandidatesErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/selection/candidates/',
+            ...options
+        });
+    }
+
+    /**
+     * Import Candidate
+     */
+    public static importCandidate<ThrowOnError extends boolean = true>(options: Options<selectionImportCandidateData, ThrowOnError>) {
+        return (options.client ?? client).post<selectionImportCandidateResponses, selectionImportCandidateErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/selection/candidates/{candidate_id}/import',
+            ...options
+        });
+    }
+}
+
+export class ComparisonService {
+    /**
+     * List Targets
+     */
+    public static listTargets<ThrowOnError extends boolean = true>(options: Options<comparisonListTargetsData, ThrowOnError>) {
+        return (options.client ?? client).get<comparisonListTargetsResponses, comparisonListTargetsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/comparison/targets',
+            ...options
+        });
+    }
+
+    /**
+     * Create Target
+     */
+    public static createTarget<ThrowOnError extends boolean = true>(options: Options<comparisonCreateTargetData, ThrowOnError>) {
+        return (options.client ?? client).post<comparisonCreateTargetResponses, comparisonCreateTargetErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/comparison/targets',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Update Target
+     */
+    public static updateTarget<ThrowOnError extends boolean = true>(options: Options<comparisonUpdateTargetData, ThrowOnError>) {
+        return (options.client ?? client).patch<comparisonUpdateTargetResponses, comparisonUpdateTargetErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/comparison/targets/{target_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Refresh Comparison
+     */
+    public static refreshComparison<ThrowOnError extends boolean = true>(options: Options<comparisonRefreshComparisonData, ThrowOnError>) {
+        return (options.client ?? client).post<comparisonRefreshComparisonResponses, comparisonRefreshComparisonErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/comparison/refresh',
+            ...options
+        });
+    }
+
+    /**
+     * Read Comparison Run
+     */
+    public static readComparisonRun<ThrowOnError extends boolean = true>(options: Options<comparisonReadComparisonRunData, ThrowOnError>) {
+        return (options.client ?? client).get<comparisonReadComparisonRunResponses, comparisonReadComparisonRunErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/comparison/runs/{run_id}',
+            ...options
+        });
+    }
+
+    /**
+     * Read Comparison
+     */
+    public static readComparison<ThrowOnError extends boolean = true>(options: Options<comparisonReadComparisonData, ThrowOnError>) {
+        return (options.client ?? client).get<comparisonReadComparisonResponses, comparisonReadComparisonErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/comparison/',
+            ...options
+        });
+    }
+
+    /**
+     * Read Price History
+     */
+    public static readPriceHistory<ThrowOnError extends boolean = true>(options: Options<comparisonReadPriceHistoryData, ThrowOnError>) {
+        return (options.client ?? client).get<comparisonReadPriceHistoryResponses, comparisonReadPriceHistoryErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/comparison/history',
+            ...options
         });
     }
 }

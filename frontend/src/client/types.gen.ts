@@ -35,6 +35,188 @@ export type Body_login_login_access_token = {
 };
 
 /**
+ * CandidatePublic
+ */
+export type CandidatePublic = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Image Url
+     */
+    image_url?: string | null;
+    /**
+     * Cost Price
+     */
+    cost_price: string;
+    /**
+     * Sale Price
+     */
+    sale_price: string;
+    /**
+     * Source Platform
+     */
+    source_platform: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * First Run Id
+     */
+    first_run_id: string;
+    /**
+     * External Id
+     */
+    external_id: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Imported
+     */
+    imported: boolean;
+    /**
+     * Imported At
+     */
+    imported_at: string | null;
+    /**
+     * Imported By
+     */
+    imported_by: string | null;
+    /**
+     * Product Id
+     */
+    product_id: string | null;
+};
+
+/**
+ * ComparisonRunPublic
+ */
+export type ComparisonRunPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Provider
+     */
+    provider: 'mock' | 'real';
+    /**
+     * Requested By
+     */
+    requested_by: string | null;
+    /**
+     * Status
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'partial' | 'failed';
+    /**
+     * Sale Price At Run
+     */
+    sale_price_at_run: string;
+    /**
+     * Target Count
+     */
+    target_count: number;
+    /**
+     * Quoted Count
+     */
+    quoted_count: number;
+    /**
+     * Failed Count
+     */
+    failed_count: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Started At
+     */
+    started_at: string | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Error
+     */
+    error: string | null;
+};
+
+/**
+ * ComparisonSummary
+ */
+export type ComparisonSummary = {
+    /**
+     * Min Price
+     */
+    min_price?: string | null;
+    /**
+     * Max Price
+     */
+    max_price?: string | null;
+    /**
+     * Price Diff
+     */
+    price_diff?: string | null;
+    /**
+     * Price Diff Pct
+     */
+    price_diff_pct?: string | null;
+    /**
+     * Low Price Alert
+     */
+    low_price_alert?: boolean;
+    /**
+     * Has Anomaly
+     */
+    has_anomaly: boolean;
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Sale Price
+     */
+    sale_price: string;
+    /**
+     * Provider
+     */
+    provider: 'mock' | 'real';
+    /**
+     * Run Id
+     */
+    run_id: string | null;
+    /**
+     * Run Status
+     */
+    run_status: 'succeeded' | 'partial' | 'failed' | null;
+    /**
+     * Refreshed At
+     */
+    refreshed_at: string | null;
+    /**
+     * Active Run Id
+     */
+    active_run_id: string | null;
+    /**
+     * Quotes
+     */
+    quotes: Array<QuotePublic>;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -42,6 +224,60 @@ export type HTTPValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * HistoryEntry
+ */
+export type HistoryEntry = {
+    /**
+     * Target Id
+     */
+    target_id: string;
+    /**
+     * Platform
+     */
+    platform: 'taobao' | 'pinduoduo' | 'jd' | '1688';
+    /**
+     * External Sku
+     */
+    external_sku: string;
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Price
+     */
+    price: string | null;
+    /**
+     * Reference Price
+     */
+    reference_price: string | null;
+    /**
+     * State
+     */
+    state: 'ok' | 'anomaly' | 'failed';
+    /**
+     * Error
+     */
+    error: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Run Id
+     */
+    run_id: string;
+    /**
+     * Provider
+     */
+    provider: 'mock' | 'real';
+    /**
+     * Sale Price At Run
+     */
+    sale_price_at_run: string;
 };
 
 /**
@@ -134,6 +370,20 @@ export type NewPassword = {
      * New Password
      */
     new_password: string;
+};
+
+/**
+ * PriceHistory
+ */
+export type PriceHistory = {
+    /**
+     * Data
+     */
+    data: Array<HistoryEntry>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -313,6 +563,356 @@ export type ProductsPublic = {
      * Count
      */
     count: number;
+};
+
+/**
+ * Queued
+ */
+export type Queued = {
+    /**
+     * Run Id
+     */
+    run_id: string;
+    /**
+     * Status
+     */
+    status?: 'queued';
+};
+
+/**
+ * QuotePublic
+ */
+export type QuotePublic = {
+    /**
+     * Target Id
+     */
+    target_id: string;
+    /**
+     * Platform
+     */
+    platform: 'taobao' | 'pinduoduo' | 'jd' | '1688';
+    /**
+     * External Sku
+     */
+    external_sku: string;
+    /**
+     * Checked At
+     */
+    checked_at: string;
+    /**
+     * Price
+     */
+    price: string | null;
+    /**
+     * Reference Price
+     */
+    reference_price: string | null;
+    /**
+     * State
+     */
+    state: 'ok' | 'anomaly' | 'failed';
+    /**
+     * Error
+     */
+    error: string | null;
+};
+
+/**
+ * SelectionPage[CandidatePublic]
+ */
+export type SelectionPage_CandidatePublic_ = {
+    /**
+     * Data
+     */
+    data: Array<CandidatePublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * SelectionPage[SelectionRunPublic]
+ */
+export type SelectionPage_SelectionRunPublic_ = {
+    /**
+     * Data
+     */
+    data: Array<SelectionRunPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * SelectionPage[TaskPublic]
+ */
+export type SelectionPage_TaskPublic_ = {
+    /**
+     * Data
+     */
+    data: Array<TaskPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * SelectionRunPublic
+ */
+export type SelectionRunPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Task Id
+     */
+    task_id: string;
+    /**
+     * Requested By
+     */
+    requested_by: string | null;
+    /**
+     * Trigger
+     */
+    trigger: 'manual' | 'scheduled';
+    /**
+     * Scheduled For
+     */
+    scheduled_for: string | null;
+    /**
+     * Provider
+     */
+    provider: 'mock' | 'real';
+    /**
+     * Category
+     */
+    category: string | null;
+    /**
+     * Fetch Limit
+     */
+    fetch_limit: number;
+    /**
+     * Status
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'failed';
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Started At
+     */
+    started_at: string | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Fetched Count
+     */
+    fetched_count: number;
+    /**
+     * Inserted Count
+     */
+    inserted_count: number;
+    /**
+     * Duplicate Count
+     */
+    duplicate_count: number;
+    /**
+     * Invalid Count
+     */
+    invalid_count: number;
+    /**
+     * Error
+     */
+    error: string | null;
+};
+
+/**
+ * TargetCreate
+ */
+export type TargetCreate = {
+    /**
+     * Platform
+     */
+    platform: 'taobao' | 'pinduoduo' | 'jd' | '1688';
+    /**
+     * External Sku
+     */
+    external_sku: string;
+};
+
+/**
+ * TargetPublic
+ */
+export type TargetPublic = {
+    /**
+     * Platform
+     */
+    platform: 'taobao' | 'pinduoduo' | 'jd' | '1688';
+    /**
+     * External Sku
+     */
+    external_sku: string;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * TargetUpdate
+ */
+export type TargetUpdate = {
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+};
+
+/**
+ * TargetsPublic
+ */
+export type TargetsPublic = {
+    /**
+     * Data
+     */
+    data: Array<TargetPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * TaskCreate
+ */
+export type TaskCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Provider
+     */
+    provider?: 'mock' | 'real';
+    /**
+     * Category
+     */
+    category?: string | null;
+    /**
+     * Fetch Limit
+     */
+    fetch_limit?: number;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Interval Minutes
+     */
+    interval_minutes?: number | null;
+};
+
+/**
+ * TaskPublic
+ */
+export type TaskPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Provider
+     */
+    provider: 'mock' | 'real';
+    /**
+     * Category
+     */
+    category: string | null;
+    /**
+     * Fetch Limit
+     */
+    fetch_limit: number;
+    /**
+     * Enabled
+     */
+    enabled: boolean;
+    /**
+     * Interval Minutes
+     */
+    interval_minutes: number | null;
+    /**
+     * Created By
+     */
+    created_by: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Next Run At
+     */
+    next_run_at: string | null;
+};
+
+/**
+ * TaskUpdate
+ */
+export type TaskUpdate = {
+    /**
+     * Name
+     */
+    name?: string;
+    /**
+     * Provider
+     */
+    provider?: 'mock' | 'real';
+    /**
+     * Category
+     */
+    category?: string | null;
+    /**
+     * Fetch Limit
+     */
+    fetch_limit?: number;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Interval Minutes
+     */
+    interval_minutes?: number | null;
 };
 
 /**
@@ -1250,6 +1850,569 @@ export type productsUpdateProductStatusResponses = {
 };
 
 export type productsUpdateProductStatusResponse = productsUpdateProductStatusResponses[keyof productsUpdateProductStatusResponses];
+
+export type selectionReadTasksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Enabled
+         */
+        enabled?: boolean | null;
+        /**
+         * Provider
+         */
+        provider?: 'mock' | 'real' | null;
+    };
+    url: '/api/v1/selection/tasks/';
+};
+
+export type selectionReadTasksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type selectionReadTasksError = selectionReadTasksErrors[keyof selectionReadTasksErrors];
+
+export type selectionReadTasksResponses = {
+    /**
+     * Successful Response
+     */
+    200: SelectionPage_TaskPublic_;
+};
+
+export type selectionReadTasksResponse = selectionReadTasksResponses[keyof selectionReadTasksResponses];
+
+export type selectionCreateTaskData = {
+    body: TaskCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/selection/tasks/';
+};
+
+export type selectionCreateTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type selectionCreateTaskError = selectionCreateTaskErrors[keyof selectionCreateTaskErrors];
+
+export type selectionCreateTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskPublic;
+};
+
+export type selectionCreateTaskResponse = selectionCreateTaskResponses[keyof selectionCreateTaskResponses];
+
+export type selectionUpdateTaskData = {
+    body: TaskUpdate;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/selection/tasks/{task_id}';
+};
+
+export type selectionUpdateTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type selectionUpdateTaskError = selectionUpdateTaskErrors[keyof selectionUpdateTaskErrors];
+
+export type selectionUpdateTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskPublic;
+};
+
+export type selectionUpdateTaskResponse = selectionUpdateTaskResponses[keyof selectionUpdateTaskResponses];
+
+export type selectionSubmitRunData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/selection/tasks/{task_id}/runs';
+};
+
+export type selectionSubmitRunErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type selectionSubmitRunError = selectionSubmitRunErrors[keyof selectionSubmitRunErrors];
+
+export type selectionSubmitRunResponses = {
+    /**
+     * Successful Response
+     */
+    202: Queued;
+};
+
+export type selectionSubmitRunResponse = selectionSubmitRunResponses[keyof selectionSubmitRunResponses];
+
+export type selectionReadRunsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Task Id
+         */
+        task_id?: string | null;
+        /**
+         * Trigger
+         */
+        trigger?: 'manual' | 'scheduled' | null;
+        /**
+         * Status
+         */
+        status?: 'queued' | 'running' | 'succeeded' | 'failed' | null;
+    };
+    url: '/api/v1/selection/runs/';
+};
+
+export type selectionReadRunsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type selectionReadRunsError = selectionReadRunsErrors[keyof selectionReadRunsErrors];
+
+export type selectionReadRunsResponses = {
+    /**
+     * Successful Response
+     */
+    200: SelectionPage_SelectionRunPublic_;
+};
+
+export type selectionReadRunsResponse = selectionReadRunsResponses[keyof selectionReadRunsResponses];
+
+export type selectionReadRunData = {
+    body?: never;
+    path: {
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/v1/selection/runs/{run_id}';
+};
+
+export type selectionReadRunErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type selectionReadRunError = selectionReadRunErrors[keyof selectionReadRunErrors];
+
+export type selectionReadRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: SelectionRunPublic;
+};
+
+export type selectionReadRunResponse = selectionReadRunResponses[keyof selectionReadRunResponses];
+
+export type selectionReadCandidatesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Q
+         */
+        q?: string | null;
+        /**
+         * Category
+         */
+        category?: string | null;
+        /**
+         * Source Platform
+         */
+        source_platform?: string | null;
+        /**
+         * Imported
+         */
+        imported?: boolean | null;
+        /**
+         * Task Id
+         */
+        task_id?: string | null;
+        /**
+         * First Run Id
+         */
+        first_run_id?: string | null;
+    };
+    url: '/api/v1/selection/candidates/';
+};
+
+export type selectionReadCandidatesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type selectionReadCandidatesError = selectionReadCandidatesErrors[keyof selectionReadCandidatesErrors];
+
+export type selectionReadCandidatesResponses = {
+    /**
+     * Successful Response
+     */
+    200: SelectionPage_CandidatePublic_;
+};
+
+export type selectionReadCandidatesResponse = selectionReadCandidatesResponses[keyof selectionReadCandidatesResponses];
+
+export type selectionImportCandidateData = {
+    body?: never;
+    path: {
+        /**
+         * Candidate Id
+         */
+        candidate_id: string;
+    };
+    query?: never;
+    url: '/api/v1/selection/candidates/{candidate_id}/import';
+};
+
+export type selectionImportCandidateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type selectionImportCandidateError = selectionImportCandidateErrors[keyof selectionImportCandidateErrors];
+
+export type selectionImportCandidateResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductPublic;
+};
+
+export type selectionImportCandidateResponse = selectionImportCandidateResponses[keyof selectionImportCandidateResponses];
+
+export type comparisonListTargetsData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Platform
+         */
+        platform?: 'taobao' | 'pinduoduo' | 'jd' | '1688' | null;
+        /**
+         * Enabled
+         */
+        enabled?: boolean | null;
+    };
+    url: '/api/v1/products/{product_id}/comparison/targets';
+};
+
+export type comparisonListTargetsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type comparisonListTargetsError = comparisonListTargetsErrors[keyof comparisonListTargetsErrors];
+
+export type comparisonListTargetsResponses = {
+    /**
+     * Successful Response
+     */
+    200: TargetsPublic;
+};
+
+export type comparisonListTargetsResponse = comparisonListTargetsResponses[keyof comparisonListTargetsResponses];
+
+export type comparisonCreateTargetData = {
+    body: TargetCreate;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/comparison/targets';
+};
+
+export type comparisonCreateTargetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type comparisonCreateTargetError = comparisonCreateTargetErrors[keyof comparisonCreateTargetErrors];
+
+export type comparisonCreateTargetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TargetPublic;
+};
+
+export type comparisonCreateTargetResponse = comparisonCreateTargetResponses[keyof comparisonCreateTargetResponses];
+
+export type comparisonUpdateTargetData = {
+    body: TargetUpdate;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+        /**
+         * Target Id
+         */
+        target_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/comparison/targets/{target_id}';
+};
+
+export type comparisonUpdateTargetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type comparisonUpdateTargetError = comparisonUpdateTargetErrors[keyof comparisonUpdateTargetErrors];
+
+export type comparisonUpdateTargetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TargetPublic;
+};
+
+export type comparisonUpdateTargetResponse = comparisonUpdateTargetResponses[keyof comparisonUpdateTargetResponses];
+
+export type comparisonRefreshComparisonData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/comparison/refresh';
+};
+
+export type comparisonRefreshComparisonErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type comparisonRefreshComparisonError = comparisonRefreshComparisonErrors[keyof comparisonRefreshComparisonErrors];
+
+export type comparisonRefreshComparisonResponses = {
+    /**
+     * Successful Response
+     */
+    202: Queued;
+};
+
+export type comparisonRefreshComparisonResponse = comparisonRefreshComparisonResponses[keyof comparisonRefreshComparisonResponses];
+
+export type comparisonReadComparisonRunData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+        /**
+         * Run Id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/comparison/runs/{run_id}';
+};
+
+export type comparisonReadComparisonRunErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type comparisonReadComparisonRunError = comparisonReadComparisonRunErrors[keyof comparisonReadComparisonRunErrors];
+
+export type comparisonReadComparisonRunResponses = {
+    /**
+     * Successful Response
+     */
+    200: ComparisonRunPublic;
+};
+
+export type comparisonReadComparisonRunResponse = comparisonReadComparisonRunResponses[keyof comparisonReadComparisonRunResponses];
+
+export type comparisonReadComparisonData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/comparison/';
+};
+
+export type comparisonReadComparisonErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type comparisonReadComparisonError = comparisonReadComparisonErrors[keyof comparisonReadComparisonErrors];
+
+export type comparisonReadComparisonResponses = {
+    /**
+     * Successful Response
+     */
+    200: ComparisonSummary;
+};
+
+export type comparisonReadComparisonResponse = comparisonReadComparisonResponses[keyof comparisonReadComparisonResponses];
+
+export type comparisonReadPriceHistoryData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Platform
+         */
+        platform?: 'taobao' | 'pinduoduo' | 'jd' | '1688' | null;
+        /**
+         * Provider
+         */
+        provider?: 'mock' | 'real' | null;
+        /**
+         * State
+         */
+        state?: 'ok' | 'anomaly' | 'failed' | null;
+        /**
+         * Target Id
+         */
+        target_id?: string | null;
+        /**
+         * Run Id
+         */
+        run_id?: string | null;
+        /**
+         * From
+         */
+        from?: string | null;
+        /**
+         * To
+         */
+        to?: string | null;
+    };
+    url: '/api/v1/products/{product_id}/comparison/history';
+};
+
+export type comparisonReadPriceHistoryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type comparisonReadPriceHistoryError = comparisonReadPriceHistoryErrors[keyof comparisonReadPriceHistoryErrors];
+
+export type comparisonReadPriceHistoryResponses = {
+    /**
+     * Successful Response
+     */
+    200: PriceHistory;
+};
+
+export type comparisonReadPriceHistoryResponse = comparisonReadPriceHistoryResponses[keyof comparisonReadPriceHistoryResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;
