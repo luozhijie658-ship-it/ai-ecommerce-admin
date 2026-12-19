@@ -1,0 +1,74 @@
+import { queryOptions } from "@tanstack/react-query"
+import { isAxiosError } from "axios"
+import { type ProductStatus, ProductsService } from "@/client"
+
+export const statuses = {
+  pending_review: {
+    label: "待审核",
+    action: "审核通过",
+    next: "approved",
+    color: "bg-amber-500/10 text-amber-800 dark:text-amber-300",
+  },
+  approved: {
+    label: "已审核",
+    action: "上架",
+    next: "listed",
+    color: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  },
+  listed: {
+    label: "已上架",
+    action: "下架",
+    next: "delisted",
+    color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  },
+  delisted: {
+    label: "已下架",
+    action: "重新上架",
+    next: "listed",
+    color: "bg-muted text-muted-foreground",
+  },
+} as const satisfies Record<
+  ProductStatus,
+  {
+    label: string
+    action: string
+    next: ProductStatus
+    color: string
+  }
+>
+
+export const productTime = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+})
+
+export function productQuery(id: string) {
+  return queryOptions({
+    queryKey: ["products", "detail", id],
+    queryFn: async ({ signal }) =>
+      (await ProductsService.readProduct({ path: { id }, signal })).data,
+  })
+}
+
+export function productError(error: unknown): string {
+  if (isAxiosError(error)) {
+    switch (error.response?.status) {
+      case 401:
+        return "登录已过期，请重新登录。"
+      case 403:
+        return "没有权限执行此操作"
+      case 404:
+        return "商品不存在或已被删除，请刷新列表。"
+      case 409:
+        return "商品状态已变更，请确认最新状态后重试。已上架商品需先下架才能编辑或删除。"
+      case 422:
+        return "提交的信息有误，请检查商品字段、金额精度或筛选条件。"
+    }
+    if (!error.response) return "无法连接服务器，请检查网络后重试。"
+  }
+  return "请求失败，请稍后重试。"
+}

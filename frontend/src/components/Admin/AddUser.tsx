@@ -30,19 +30,21 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
+import { roleSchema, UserRoleField } from "./UserRoleField"
 
 const formSchema = z
   .object({
-    email: z.email({ message: "Invalid email address" }),
-    full_name: z.string().optional(),
+    email: z.email({ message: "Invalid email address" }).max(255),
+    full_name: z.string().max(255).optional(),
     password: z
       .string()
       .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" }),
+      .min(8, { message: "Password must be at least 8 characters" })
+      .max(128),
     confirm_password: z
       .string()
       .min(1, { message: "Please confirm your password" }),
-    is_superuser: z.boolean(),
+    role: roleSchema,
     is_active: z.boolean(),
   })
   .refine((data) => data.password === data.confirm_password, {
@@ -66,8 +68,8 @@ const AddUser = () => {
       full_name: "",
       password: "",
       confirm_password: "",
-      is_superuser: false,
-      is_active: false,
+      role: "operator",
+      is_active: true,
     },
   })
 
@@ -84,19 +86,25 @@ const AddUser = () => {
     },
   })
 
-  const onSubmit = (data: FormData) => {
+  const onSubmit = ({ confirm_password: _, ...data }: FormData) => {
     mutation.mutate(data)
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) form.reset()
+        setIsOpen(open)
+      }}
+    >
       <DialogTrigger asChild>
         <Button className="my-4">
           <Plus className="mr-2" />
           Add User
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add User</DialogTitle>
           <DialogDescription>
@@ -184,21 +192,7 @@ const AddUser = () => {
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="is_superuser"
-                render={({ field }) => (
-                  <FormItem className="flex items-center gap-3 space-y-0">
-                    <FormControl>
-                      <Checkbox
-                        checked={field.value}
-                        onCheckedChange={field.onChange}
-                      />
-                    </FormControl>
-                    <FormLabel className="font-normal">Is superuser?</FormLabel>
-                  </FormItem>
-                )}
-              />
+              <UserRoleField />
 
               <FormField
                 control={form.control}
@@ -219,7 +213,11 @@ const AddUser = () => {
 
             <DialogFooter>
               <DialogClose asChild>
-                <Button variant="outline" disabled={mutation.isPending}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={mutation.isPending}
+                >
                   Cancel
                 </Button>
               </DialogClose>

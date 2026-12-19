@@ -5,6 +5,7 @@ import type { DataTableFeatures } from "@/components/Common/DataTable"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import { UserActionsMenu } from "./UserActionsMenu"
+import { roleLabels } from "./UserRoleField"
 
 export type UserTableData = UserPublic & {
   isCurrentUser: boolean
@@ -40,11 +41,11 @@ export const columns: ColumnDef<DataTableFeatures, UserTableData>[] = [
     ),
   },
   {
-    accessorKey: "is_superuser",
+    accessorKey: "role",
     header: "Role",
     cell: ({ row }) => (
-      <Badge variant={row.original.is_superuser ? "default" : "secondary"}>
-        {row.original.is_superuser ? "Superuser" : "User"}
+      <Badge variant={row.original.role === "admin" ? "default" : "secondary"}>
+        {roleLabels[row.original.role]}
       </Badge>
     ),
   },
@@ -70,7 +71,9 @@ export const columns: ColumnDef<DataTableFeatures, UserTableData>[] = [
     header: () => <span className="sr-only">Actions</span>,
     cell: ({ row }) => (
       <div className="flex justify-end">
-        <UserActionsMenu user={row.original} />
+        {!row.original.isCurrentUser && (
+          <UserActionsMenu key={row.original.id} user={row.original} />
+        )}
       </div>
     ),
   },

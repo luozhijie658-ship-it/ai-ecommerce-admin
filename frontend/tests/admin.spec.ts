@@ -17,6 +17,28 @@ test("Add User button is visible", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Add User" })).toBeVisible()
 })
 
+test("Administrators cannot manage their own account from the table", async ({
+  page,
+}) => {
+  // Keep the signed-in administrator on page one regardless of fixture count.
+  await page.route(
+    (url) => url.pathname.endsWith("/users/"),
+    async (route) => {
+      const response = await route.fetch({
+        url: new URL("me", route.request().url()).href,
+      })
+      await route.fulfill({
+        response,
+        json: { data: [await response.json()], count: 1 },
+      })
+    },
+  )
+  await page.goto("/admin")
+  const ownRow = page.getByRole("row").filter({ hasText: firstSuperuser })
+  await expect(ownRow.getByText("You")).toBeVisible()
+  await expect(ownRow.getByRole("button")).toHaveCount(0)
+})
+
 test.describe("Admin user management", () => {
   test("Create a new user successfully", async ({ page }) => {
     await page.goto("/admin")
@@ -27,6 +49,9 @@ test.describe("Admin user management", () => {
 
     await page.getByRole("button", { name: "Add User" }).click()
 
+    await expect(page.getByRole("combobox", { name: "Role" })).toHaveText(
+      "运营",
+    )
     await page.getByPlaceholder("Email").fill(email)
     await page.getByPlaceholder("Full name").fill(fullName)
     await page.getByPlaceholder("Password").first().fill(password)
@@ -39,10 +64,10 @@ test.describe("Admin user management", () => {
     await expect(page.getByRole("dialog")).not.toBeVisible()
 
     const userRow = page.getByRole("row").filter({ hasText: email })
-    await expect(userRow).toBeVisible()
+    await expect(userRow.getByText("运营")).toBeVisible()
   })
 
-  test("Create a superuser", async ({ page }) => {
+  test("Create an administrator", async ({ page }) => {
     await page.goto("/admin")
 
     const email = randomEmail()
@@ -53,7 +78,8 @@ test.describe("Admin user management", () => {
     await page.getByPlaceholder("Email").fill(email)
     await page.getByPlaceholder("Password").first().fill(password)
     await page.getByPlaceholder("Password").last().fill(password)
-    await page.getByLabel("Is superuser?").check()
+    await page.getByRole("combobox", { name: "Role" }).click()
+    await page.getByRole("option", { name: "管理员" }).click()
     await page.getByLabel("Is active?").check()
 
     await page.getByRole("button", { name: "Save" }).click()
@@ -63,7 +89,7 @@ test.describe("Admin user management", () => {
     await expect(page.getByRole("dialog")).not.toBeVisible()
 
     const userRow = page.getByRole("row").filter({ hasText: email })
-    await expect(userRow.getByText("Superuser")).toBeVisible()
+    await expect(userRow.getByText("管理员")).toBeVisible()
   })
 
   test("Edit a user successfully", async ({ page }) => {
@@ -90,10 +116,15 @@ test.describe("Admin user management", () => {
     await page.getByRole("menuitem", { name: "Edit User" }).click()
 
     await page.getByPlaceholder("Full name").fill(updatedName)
+    await page.getByRole("combobox", { name: "Role" }).click()
+    await page.getByRole("option", { name: "管理员" }).click()
+    await page.getByLabel("Is active?").uncheck()
     await page.getByRole("button", { name: "Save" }).click()
 
     await expect(page.getByText("User updated successfully")).toBeVisible()
-    await expect(page.getByText(updatedName)).toBeVisible()
+    await expect(userRow.getByText(updatedName)).toBeVisible()
+    await expect(userRow.getByText("管理员")).toBeVisible()
+    await expect(userRow.getByText("Inactive")).toBeVisible()
   })
 
   test("Delete a user successfully", async ({ page }) => {
@@ -182,7 +213,7 @@ test.describe("Admin user management", () => {
 test.describe("Admin page access control", () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
-  test("Non-superuser cannot access admin page", async ({ page }) => {
+  test("Operator cannot access admin page", async ({ page }) => {
     const email = randomEmail()
     const password = randomPassword()
 
@@ -192,10 +223,10 @@ test.describe("Admin page access control", () => {
     await page.goto("/admin")
 
     await expect(page.getByRole("heading", { name: "Users" })).not.toBeVisible()
-    await expect(page).not.toHaveURL(/\/admin/)
+    await expect(page).toHaveURL("/")
   })
 
-  test("Superuser can access admin page", async ({ page }) => {
+  test("Administrator can access admin page", async ({ page }) => {
     await logInUser(page, firstSuperuser, firstSuperuserPassword)
 
     await page.goto("/admin")

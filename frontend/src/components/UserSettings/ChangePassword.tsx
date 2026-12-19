@@ -22,11 +22,13 @@ const formSchema = z
     current_password: z
       .string()
       .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" }),
+      .min(8, { message: "Password must be at least 8 characters" })
+      .max(128),
     new_password: z
       .string()
       .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" }),
+      .min(8, { message: "Password must be at least 8 characters" })
+      .max(128),
     confirm_password: z
       .string()
       .min(1, { message: "Password confirmation is required" }),
@@ -61,8 +63,8 @@ const ChangePassword = () => {
     onError: handleError.bind(showErrorToast),
   })
 
-  const onSubmit = async (data: FormData) => {
-    mutation.mutate(data)
+  const onSubmit = ({ current_password, new_password }: FormData) => {
+    mutation.mutate({ current_password, new_password })
   }
 
   return (

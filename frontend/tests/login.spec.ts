@@ -1,6 +1,8 @@
 import { expect, type Page, test } from "@playwright/test"
 import { firstSuperuser, firstSuperuserPassword } from "./config.ts"
-import { randomPassword } from "./utils/random.ts"
+import { createUser } from "./utils/privateApi"
+import { randomEmail, randomPassword } from "./utils/random"
+import { logInUser, logOutUser } from "./utils/user"
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
@@ -57,6 +59,33 @@ test("Log in with invalid email", async ({ page }) => {
   await page.getByRole("button", { name: "Log In" }).click()
 
   await expect(page.getByText("Invalid email address")).toBeVisible()
+})
+
+test("Switching to operator removes admin access", async ({ page }) => {
+  const email = randomEmail()
+  const password = randomPassword()
+  await createUser({ email, password })
+
+  const admin = page.getByRole("link", { name: "Admin", exact: true })
+  const products = page.getByRole("link", { name: "商品库管理" })
+  await logInUser(page, firstSuperuser, firstSuperuserPassword)
+  await expect(products).toBeVisible()
+  await admin.click()
+  await expect(page.getByRole("heading", { name: "Users" })).toBeVisible()
+  await logOutUser(page)
+
+  // Stay in the same app instance to exercise account cache cleanup.
+  await fillForm(page, email, password)
+  await page.getByRole("button", { name: "Log In" }).click()
+  await expect(page).toHaveURL("/")
+  await expect(page.getByTestId("user-menu")).toContainText(email)
+  await expect(products).toBeVisible()
+  await expect(admin).toHaveCount(0)
+
+  await page.goto("/admin")
+  await expect(page).toHaveURL("/")
+  await expect(page.getByTestId("user-menu")).toContainText(email)
+  await expect(admin).toHaveCount(0)
 })
 
 test("Log in with invalid password", async ({ page }) => {

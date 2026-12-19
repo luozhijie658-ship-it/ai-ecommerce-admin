@@ -5,7 +5,7 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { type UserPublic, UsersService } from "@/client"
+import { type UserPublic, UsersService, type UserUpdate } from "@/client"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -30,21 +30,22 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import useCustomToast from "@/hooks/useCustomToast"
 import { handleError } from "@/utils"
+import { roleSchema, UserRoleField } from "./UserRoleField"
 
 const formSchema = z
   .object({
-    email: z.email({ message: "Invalid email address" }),
-    full_name: z.string().optional(),
+    email: z.email({ message: "Invalid email address" }).max(255),
+    full_name: z.string().max(255),
     password: z
       .string()
       .min(8, { message: "Password must be at least 8 characters" })
-      .optional()
+      .max(128)
       .or(z.literal("")),
-    confirm_password: z.string().optional(),
-    is_superuser: z.boolean().optional(),
-    is_active: z.boolean().optional(),
+    confirm_password: z.string(),
+    role: roleSchema,
+    is_active: z.boolean(),
   })
-  .refine((data) => !data.password || data.password === data.confirm_password, {
+  .refine((data) => data.password === data.confirm_password, {
     message: "The passwords don't match",
     path: ["confirm_password"],
   })
@@ -67,14 +68,16 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
     criteriaMode: "all",
     defaultValues: {
       email: user.email,
-      full_name: user.full_name ?? undefined,
-      is_superuser: user.is_superuser,
-      is_active: user.is_active,
+      full_name: user.full_name ?? "",
+      password: "",
+      confirm_password: "",
+      role: user.role,
+      is_active: user.is_active ?? true,
     },
   })
 
   const mutation = useMutation({
-    mutationFn: (data: FormData) =>
+    mutationFn: (data: UserUpdate) =>
       UsersService.updateUser({ path: { user_id: user.id }, body: data }),
     onSuccess: () => {
       showSuccessToast("User updated successfully")
@@ -87,13 +90,15 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
     },
   })
 
+  const { dirtyFields } = form.formState
   const onSubmit = (data: FormData) => {
-    // exclude confirm_password from submission data and remove password if empty
-    const { confirm_password: _, ...submitData } = data
-    if (!submitData.password) {
-      delete submitData.password
-    }
-    mutation.mutate(submitData)
+    const update: UserUpdate = {}
+    if (dirtyFields.email) update.email = data.email
+    if (dirtyFields.full_name) update.full_name = data.full_name || null
+    if (data.password) update.password = data.password
+    if (dirtyFields.role) update.role = data.role
+    if (dirtyFields.is_active) update.is_active = data.is_active
+    mutation.mutate(update)
   }
 
   return (
@@ -105,7 +110,7 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
         <Pencil />
         Edit User
       </DropdownMenuItem>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)}>
             <DialogHeader>
@@ -186,21 +191,7 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="is_superuser"
-                render={({ field }) => (
-                  <FormItem className="flex items-center gap-3 space-y-0">
-                    <FormControl>
-                      <Checkbox
-                        checked={field.value}
-                        onCheckedChange={field.onChange}
-                      />
-                    </FormControl>
-                    <FormLabel className="font-normal">Is superuser?</FormLabel>
-                  </FormItem>
-                )}
-              />
+              <UserRoleField />
 
               <FormField
                 control={form.control}
@@ -221,11 +212,19 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
 
             <DialogFooter>
               <DialogClose asChild>
-                <Button variant="outline" disabled={mutation.isPending}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={mutation.isPending}
+                >
                   Cancel
                 </Button>
               </DialogClose>
-              <LoadingButton type="submit" loading={mutation.isPending}>
+              <LoadingButton
+                type="submit"
+                loading={mutation.isPending}
+                disabled={!form.formState.isDirty}
+              >
                 Save
               </LoadingButton>
             </DialogFooter>

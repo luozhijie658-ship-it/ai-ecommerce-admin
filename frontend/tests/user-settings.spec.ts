@@ -4,8 +4,6 @@ import { createUser } from "./utils/privateApi.ts"
 import { randomEmail, randomPassword } from "./utils/random"
 import { logInUser, logOutUser } from "./utils/user"
 
-const tabs = ["My profile", "Password", "Danger zone"]
-
 test("My profile tab is active by default", async ({ page }) => {
   await page.goto("/settings")
   await expect(page.getByRole("tab", { name: "My profile" })).toHaveAttribute(
@@ -14,11 +12,40 @@ test("My profile tab is active by default", async ({ page }) => {
   )
 })
 
-test("All tabs are visible", async ({ page }) => {
+test("Administrators can edit their profile and password only", async ({
+  page,
+}) => {
   await page.goto("/settings")
-  for (const tab of tabs) {
+  for (const tab of ["My profile", "Password"]) {
     await expect(page.getByRole("tab", { name: tab })).toBeVisible()
   }
+  await expect(page.getByRole("tab", { name: "Danger zone" })).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: "Delete Account" }),
+  ).toHaveCount(0)
+})
+
+test.describe("Operator account deletion", () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+  test("Cancel keeps the account and confirming deletion logs out", async ({
+    page,
+  }) => {
+    const email = randomEmail()
+    const password = randomPassword()
+    await createUser({ email, password })
+    await logInUser(page, email, password)
+    await page.goto("/settings")
+    await page.getByRole("tab", { name: "Danger zone" }).click()
+    const open = page.getByRole("button", { name: "Delete Account" })
+    await open.click()
+    await page.getByRole("button", { name: "Cancel" }).click()
+    await open.click()
+    await page.getByRole("button", { name: "Delete", exact: true }).click()
+    await expect(page).toHaveURL("/login")
+    expect(
+      await page.evaluate(() => localStorage.getItem("access_token")),
+    ).toBeNull()
+  })
 })
 
 test.describe("Edit user profile", () => {
@@ -36,6 +63,13 @@ test.describe("Edit user profile", () => {
     await logInUser(page, email, password)
     await page.goto("/settings")
     await page.getByRole("tab", { name: "My profile" }).click()
+  })
+
+  test("Operators have a self-deletion option", async ({ page }) => {
+    await page.getByRole("tab", { name: "Danger zone" }).click()
+    await expect(
+      page.getByRole("button", { name: "Delete Account" }),
+    ).toBeVisible()
   })
 
   test("Edit user name with a valid name", async ({ page }) => {

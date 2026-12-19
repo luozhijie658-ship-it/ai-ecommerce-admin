@@ -69,6 +69,18 @@ bun run generate-client
 
 Regenerate the client whenever backend changes affect the OpenAPI schema.
 
+## Product catalog and static images
+
+The authenticated catalog is at `/products`. Both roles can manage product details and listings. Only administrators can approve or delete products. See [the permissions and status rules](../docs/api.md).
+
+The login illustration, fallback thumbnail and empty-state samples are prebuilt WebP files in `public/images/`. To regenerate them from the `frontend` directory, run the following local script with Python, httpx and Pillow installed.
+
+```bash
+python scripts/generate_images.py
+```
+
+Use `--only login` or `--only products` to regenerate one set. The script reads `GOOGLE_GEMINI_BASE_URL`, `GEMINI_MODEL` and `CALLAI_GEMINI_IMAGE_API_KEY` (or `GEMINI_API_KEY`) from the local environment. Keep these variables outside Vite's `VITE_` namespace. The browser serves the static files. The AI button in the form stays disabled until a backend generation endpoint is available.
+
 ## Using a Remote API
 
 By default, the built frontend uses the same origin as the FastAPI app. If you want to use a remote API while running the Vite development server, you can set the environment variable `VITE_API_URL` to the URL of the remote API. For example, you can set it in the `frontend/.env` file:
@@ -92,6 +104,8 @@ The frontend code is structured as follows:
 - `frontend/src/routes` - The frontend routes and pages.
 
 ## End-to-End Testing with Playwright
+
+Use an isolated development database and a local Mailpit instance. These tests create accounts via the development API and exercise real product writes, including a 101-product pagination fixture. The fixture deletes its own products on completion.
 
 The frontend includes initial end-to-end tests using Playwright. To run the tests, you need to have the Docker Compose stack running. Start the stack with the following command:
 

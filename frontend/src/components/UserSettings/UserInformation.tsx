@@ -22,8 +22,8 @@ import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 
 const formSchema = z.object({
-  full_name: z.string().max(30).optional(),
-  email: z.email({ message: "Invalid email address" }),
+  full_name: z.string().max(255),
+  email: z.email({ message: "Invalid email address" }).max(255),
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -39,7 +39,7 @@ const UserInformation = () => {
     mode: "onBlur",
     criteriaMode: "all",
     defaultValues: {
-      full_name: currentUser?.full_name ?? undefined,
+      full_name: currentUser?.full_name ?? "",
       email: currentUser?.email,
     },
   })
@@ -51,7 +51,8 @@ const UserInformation = () => {
   const mutation = useMutation({
     mutationFn: (data: UserUpdateMe) =>
       UsersService.updateUserMe({ body: data }),
-    onSuccess: () => {
+    onSuccess: ({ data }) => {
+      form.reset({ full_name: data.full_name ?? "", email: data.email })
       showSuccessToast("User updated successfully")
       toggleEditMode()
     },
@@ -65,8 +66,8 @@ const UserInformation = () => {
     const updateData: UserUpdateMe = {}
 
     // only include fields that have changed
-    if (data.full_name !== currentUser?.full_name) {
-      updateData.full_name = data.full_name
+    if (data.full_name !== (currentUser?.full_name ?? "")) {
+      updateData.full_name = data.full_name || null
     }
     if (data.email !== currentUser?.email) {
       updateData.email = data.email

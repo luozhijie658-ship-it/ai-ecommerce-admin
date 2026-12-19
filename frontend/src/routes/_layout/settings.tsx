@@ -25,13 +25,13 @@ export const Route = createFileRoute("/_layout/settings")({
 
 function UserSettings() {
   const { user: currentUser } = useAuth()
-  const finalTabs = currentUser?.is_superuser
-    ? tabsConfig.slice(0, 3)
-    : tabsConfig
-
   if (!currentUser) {
     return null
   }
+
+  const finalTabs = tabsConfig.filter(
+    (tab) => tab.value !== "danger-zone" || currentUser.role === "operator",
+  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -42,7 +42,7 @@ function UserSettings() {
         </p>
       </div>
 
-      <Tabs defaultValue="my-profile">
+      <Tabs key={currentUser.role} defaultValue="my-profile">
         <TabsList>
           {finalTabs.map((tab) => (
             <TabsTrigger key={tab.value} value={tab.value}>
