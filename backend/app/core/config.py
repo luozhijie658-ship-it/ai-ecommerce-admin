@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     GEMINI_API_BASE_URL: str = ""
     GEMINI_API_KEY: SecretStr = SecretStr("")
     GEMINI_IMAGE_MODEL: str = ""
+    SELECTION_API_BASE_URL: str = ""
+    SELECTION_API_KEY: SecretStr = SecretStr("")
+    COMPARISON_PROVIDER: Literal["mock", "real"] = "mock"
+    COMPARISON_API_BASE_URL: str = ""
+    COMPARISON_API_KEY: SecretStr = SecretStr("")
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

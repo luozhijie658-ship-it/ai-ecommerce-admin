@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Any, Self
@@ -14,7 +14,22 @@ from pydantic import (
 )
 from pydantic import Field as PydanticField
 from pydantic_core import MISSING
-from sqlalchemy import CheckConstraint, DateTime, Enum, Index, Numeric, String
+from sqlalchemy import (
+    CheckConstraint,
+    ColumnElement,
+    DateTime,
+    Enum,
+    ForeignKeyConstraint,
+    Index,
+    Numeric,
+    SQLColumnExpression,
+    String,
+    UniqueConstraint,
+    column,
+    desc,
+    func,
+    text,
+)
 from sqlmodel import Field, Relationship, SQLModel
 from sqlmodel._compat import SQLModelConfig
 
@@ -234,6 +249,11 @@ class ProductStatusUpdate(SQLModel):
     status: ProductStatus
 
 
+def norm(value: SQLColumnExpression[str]) -> ColumnElement[str]:
+    """The product index, candidate identities and import lookup must agree."""
+    return func.lower(func.btrim(func.regexp_replace(value, "[[:space:]]+", " ", "g")))
+
+
 class Product(ProductBase, table=True):
     __tablename__ = "products"
     __table_args__ = (
@@ -244,6 +264,11 @@ class Product(ProductBase, table=True):
             name="ck_products_status",
         ),
         Index("ix_products_created_at_id", "created_at", "id"),
+        Index(
+            "ix_products_selection_lookup",
+            norm(column("name")),
+            norm(column("category")),
+        ),
     )
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
@@ -276,6 +301,345 @@ class ProductPublic(ProductBase):
 class ProductsPublic(SQLModel):
     data: list[ProductPublic]
     count: int
+
+
+RUN_TIMEOUT = timedelta(minutes=5)
+PLATFORMS_SQL = "('taobao', 'pinduoduo', 'jd', '1688')"
+
+
+class SelectionTask(SQLModel, table=True):
+    __tablename__ = "selection_tasks"
+    __table_args__ = (
+        CheckConstraint("name ~ '[^[:space:]]'", name="ck_selection_tasks_name"),
+        CheckConstraint(
+            "provider IN ('mock','real')", name="ck_selection_tasks_provider"
+        ),
+        CheckConstraint(
+            "category ~ '[^[:space:]]'", name="ck_selection_tasks_category"
+        ),
+        CheckConstraint(
+            "fetch_limit BETWEEN 1 AND 100", name="ck_selection_tasks_limit"
+        ),
+        CheckConstraint(
+            "interval_minutes BETWEEN 1 AND 10080", name="ck_selection_tasks_interval"
+        ),
+        CheckConstraint(
+            "(next_run_at IS NOT NULL) = (enabled AND interval_minutes IS NOT NULL)",
+            name="ck_selection_tasks_schedule",
+        ),
+        CheckConstraint("updated_at >= created_at", name="ck_selection_tasks_times"),
+        Index("ix_selection_tasks_created", "created_at", "id"),
+        Index(
+            "ix_selection_tasks_due",
+            "next_run_at",
+            "id",
+            postgresql_where=text("next_run_at IS NOT NULL"),
+        ),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    created_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    name: str = Field(max_length=100)
+    provider: str = Field(
+        default="mock", max_length=16, sa_column_kwargs={"server_default": "mock"}
+    )
+    category: str | None = Field(default=None, max_length=100)
+    fetch_limit: int = Field(default=20, sa_column_kwargs={"server_default": "20"})
+    enabled: bool = Field(default=True, sa_column_kwargs={"server_default": "true"})
+    interval_minutes: int | None = None
+    next_run_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    updated_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+
+class RunFields(SQLModel):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    requested_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    provider: str = Field(max_length=16)
+    status: str = Field(
+        default="queued", max_length=16, sa_column_kwargs={"server_default": "queued"}
+    )
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    started_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    finished_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    error: str | None = Field(default=None, max_length=500)
+
+
+def _run_constraints(table: str, parent: str) -> tuple[CheckConstraint | Index, ...]:
+    return (
+        CheckConstraint("provider IN ('mock','real')", name=f"ck_{table}_provider"),
+        CheckConstraint(
+            "(started_at IS NULL) = (status = 'queued') AND "
+            "(finished_at IS NULL) = (status IN ('queued','running')) AND "
+            "(started_at IS NULL OR started_at >= created_at) AND "
+            "(finished_at IS NULL OR finished_at >= started_at)",
+            name=f"ck_{table}_times",
+        ),
+        CheckConstraint(
+            "(error IS NOT NULL) = (status IN ('failed','partial')) AND error ~ '[^[:space:]]'",
+            name=f"ck_{table}_error",
+        ),
+        Index(
+            f"ix_{table}_queued",
+            "created_at",
+            "id",
+            postgresql_where=text("status = 'queued'"),
+        ),
+        Index(
+            f"ix_{table}_running",
+            "started_at",
+            postgresql_where=text("status = 'running'"),
+        ),
+        Index(
+            f"uq_{table}_active",
+            parent,
+            unique=True,
+            postgresql_where=text("status IN ('queued','running')"),
+        ),
+    )
+
+
+class SelectionRun(RunFields, table=True):
+    __tablename__ = "selection_runs"
+    __table_args__ = (
+        *_run_constraints("selection_runs", "task_id"),
+        CheckConstraint(
+            "status IN ('queued','running','succeeded','failed')",
+            name="ck_selection_runs_status",
+        ),
+        CheckConstraint(
+            "(trigger = 'manual' AND scheduled_for IS NULL) OR "
+            "(trigger = 'scheduled' AND scheduled_for IS NOT NULL AND scheduled_for <= created_at AND requested_by IS NULL)",
+            name="ck_selection_runs_trigger",
+        ),
+        CheckConstraint("category ~ '[^[:space:]]'", name="ck_selection_runs_category"),
+        CheckConstraint(
+            "fetch_limit BETWEEN 1 AND 100", name="ck_selection_runs_limit"
+        ),
+        CheckConstraint(
+            "fetched_count BETWEEN 0 AND fetch_limit AND inserted_count >= 0 AND "
+            "duplicate_count >= 0 AND invalid_count >= 0 AND "
+            "inserted_count + duplicate_count + invalid_count <= fetched_count AND "
+            "(status <> 'succeeded' OR (fetched_count = inserted_count + duplicate_count + invalid_count "
+            "AND (fetched_count = 0 OR invalid_count < fetched_count))) AND "
+            "(status <> 'failed' OR (inserted_count = 0 AND duplicate_count = 0))",
+            name="ck_selection_runs_counts",
+        ),
+        UniqueConstraint("task_id", "scheduled_for", name="uq_selection_runs_schedule"),
+        Index("ix_selection_runs_task", "task_id", "created_at", "id"),
+        Index("ix_selection_runs_created", "created_at", "id"),
+    )
+
+    task_id: uuid.UUID = Field(foreign_key="selection_tasks.id", ondelete="RESTRICT")
+    trigger: str = Field(max_length=16)
+    scheduled_for: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )
+    category: str | None = Field(default=None, max_length=100)
+    fetch_limit: int = Field(default=20, sa_column_kwargs={"server_default": "20"})
+    fetched_count: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    inserted_count: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    duplicate_count: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    invalid_count: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+
+
+class SelectionCandidate(SQLModel, table=True):
+    __tablename__ = "selection_candidates"
+    __table_args__ = (
+        CheckConstraint(
+            f"source_platform IN {PLATFORMS_SQL}",
+            name="ck_selection_candidates_platform",
+        ),
+        CheckConstraint(
+            "external_id ~ '[^[:space:]]'", name="ck_selection_candidates_external"
+        ),
+        CheckConstraint(
+            "name ~ '[^[:space:]]' AND category ~ '[^[:space:]]'",
+            name="ck_selection_candidates_labels",
+        ),
+        CheckConstraint(
+            "cost_price >= 0 AND cost_price < 'Infinity' AND sale_price >= 0 AND sale_price < 'Infinity'",
+            name="ck_selection_candidates_prices",
+        ),
+        CheckConstraint(
+            "(imported_at IS NULL AND imported_by IS NULL AND product_id IS NULL) OR "
+            "(imported_at IS NOT NULL AND imported_at >= created_at)",
+            name="ck_selection_candidates_import",
+        ),
+        UniqueConstraint("product_id", name="uq_selection_candidates_product"),
+        Index("ix_selection_candidates_created", "created_at", "id"),
+        Index("ix_selection_candidates_first", "first_run_id", "created_at", "id"),
+        Index(
+            "ix_selection_candidates_pending",
+            "created_at",
+            "id",
+            postgresql_where=text("imported_at IS NULL"),
+        ),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    first_run_id: uuid.UUID = Field(
+        foreign_key="selection_runs.id", ondelete="RESTRICT"
+    )
+    source_platform: str = Field(max_length=100)
+    external_id: str | None = Field(default=None, max_length=128)
+    name: str = Field(max_length=255)
+    category: str = Field(max_length=100)
+    image_url: str | None = Field(default=None, max_length=2048)
+    cost_price: Price = Field(sa_type=Numeric(12, 2))
+    sale_price: Price = Field(sa_type=Numeric(12, 2))
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    imported_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    imported_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    product_id: uuid.UUID | None = Field(
+        default=None, foreign_key="products.id", ondelete="SET NULL"
+    )
+
+
+class SelectionCandidateKey(SQLModel, table=True):
+    __tablename__ = "selection_candidate_keys"
+    __table_args__ = (
+        CheckConstraint(
+            f"kind = 'title' OR (kind = 'external' AND key_a IN {PLATFORMS_SQL})",
+            name="ck_selection_keys_kind",
+        ),
+        CheckConstraint(
+            "key_a ~ '[^[:space:]]' AND key_b ~ '[^[:space:]]'",
+            name="ck_selection_keys_values",
+        ),
+        Index("ix_selection_keys_candidate", "candidate_id"),
+    )
+
+    kind: str = Field(primary_key=True, max_length=16)
+    key_a: str = Field(primary_key=True, max_length=255)
+    key_b: str = Field(primary_key=True, max_length=128)
+    candidate_id: uuid.UUID = Field(
+        foreign_key="selection_candidates.id", ondelete="RESTRICT"
+    )
+
+
+class ComparisonTarget(SQLModel, table=True):
+    __tablename__ = "comparison_targets"
+    __table_args__ = (
+        CheckConstraint(
+            f"platform IN {PLATFORMS_SQL}", name="ck_comparison_targets_platform"
+        ),
+        CheckConstraint(
+            "external_sku ~ '[^[:space:]]'", name="ck_comparison_targets_sku"
+        ),
+        CheckConstraint("updated_at >= created_at", name="ck_comparison_targets_times"),
+        UniqueConstraint(
+            "product_id", "platform", "external_sku", name="uq_comparison_targets_sku"
+        ),
+        UniqueConstraint("product_id", "id", name="uq_comparison_targets_product_id"),
+        Index("ix_comparison_targets_enabled", "product_id", "enabled", "id"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    product_id: uuid.UUID = Field(foreign_key="products.id", ondelete="CASCADE")
+    platform: str = Field(max_length=32)
+    external_sku: str = Field(max_length=128)
+    enabled: bool = Field(default=True, sa_column_kwargs={"server_default": "true"})
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    updated_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+
+class ComparisonRun(RunFields, table=True):
+    __tablename__ = "comparison_runs"
+    __table_args__ = (
+        *_run_constraints("comparison_runs", "product_id"),
+        CheckConstraint(
+            "status IN ('queued','running','succeeded','partial','failed')",
+            name="ck_comparison_runs_status",
+        ),
+        CheckConstraint(
+            "sale_price_at_run >= 0 AND sale_price_at_run < 'Infinity'",
+            name="ck_comparison_runs_price",
+        ),
+        CheckConstraint(
+            "target_count > 0 AND quoted_count >= 0 AND failed_count >= 0 AND "
+            "((status IN ('queued','running') AND quoted_count = 0 AND failed_count = 0) OR "
+            "(quoted_count + failed_count = target_count AND "
+            "((status = 'succeeded' AND failed_count = 0) OR "
+            "(status = 'partial' AND failed_count > 0 AND quoted_count > 0) OR "
+            "(status = 'failed' AND quoted_count = 0))))",
+            name="ck_comparison_runs_counts",
+        ),
+        UniqueConstraint("product_id", "id", name="uq_comparison_runs_product_id"),
+        Index(
+            "ix_comparison_runs_latest", "product_id", "provider", "created_at", "id"
+        ),
+    )
+
+    product_id: uuid.UUID = Field(foreign_key="products.id", ondelete="CASCADE")
+    sale_price_at_run: Price = Field(sa_type=Numeric(12, 2))
+    target_count: int
+    quoted_count: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    failed_count: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+
+
+class PriceSnapshot(SQLModel, table=True):
+    __tablename__ = "price_snapshots"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["product_id", "target_id"],
+            ["comparison_targets.product_id", "comparison_targets.id"],
+            ondelete="CASCADE",
+            name="fk_price_snapshots_target",
+        ),
+        ForeignKeyConstraint(
+            ["product_id", "run_id"],
+            ["comparison_runs.product_id", "comparison_runs.id"],
+            ondelete="CASCADE",
+            name="fk_price_snapshots_run",
+        ),
+        UniqueConstraint("run_id", "target_id", name="uq_price_snapshots_run_target"),
+        CheckConstraint(
+            "price > 0 AND price < 'Infinity'", name="ck_price_snapshots_price"
+        ),
+        CheckConstraint(
+            "reference_price > 0 AND reference_price < 'Infinity'",
+            name="ck_price_snapshots_reference",
+        ),
+        CheckConstraint(
+            "(state = 'failed' AND price IS NULL AND error IS NOT NULL AND error ~ '[^[:space:]]') OR "
+            "(state IN ('ok','anomaly') AND price IS NOT NULL AND error IS NULL AND "
+            "(state = 'ok' OR reference_price IS NOT NULL))",
+            name="ck_price_snapshots_state",
+        ),
+        Index(
+            "ix_price_snapshots_product", "product_id", desc("checked_at"), desc("id")
+        ),
+        Index("ix_price_snapshots_target", "target_id", desc("checked_at"), desc("id")),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    product_id: uuid.UUID
+    run_id: uuid.UUID
+    target_id: uuid.UUID
+    checked_at: datetime = Field(sa_type=DateTime(timezone=True))
+    price: Decimal | None = Field(default=None, sa_type=Numeric(12, 2))
+    reference_price: Decimal | None = Field(default=None, sa_type=Numeric(12, 2))
+    state: str = Field(max_length=16)
+    error: str | None = Field(default=None, max_length=500)
 
 
 # Generic message

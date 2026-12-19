@@ -1,6 +1,15 @@
 from fastapi import APIRouter
 
-from app.api.routes import items, login, private, products, users, utils
+from app.api.routes import (
+    comparison,
+    items,
+    login,
+    private,
+    products,
+    selection,
+    users,
+    utils,
+)
 from app.core.config import settings
 
 
@@ -11,6 +20,8 @@ def create_api_router() -> APIRouter:
     router.include_router(utils.router)
     router.include_router(items.router)
     router.include_router(products.router)
+    router.include_router(selection.router)
+    router.include_router(comparison.router)
     if settings.FASTAPI_ENV == "development":
         router.include_router(private.router)
     return router

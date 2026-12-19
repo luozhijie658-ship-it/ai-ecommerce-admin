@@ -1,3 +1,11 @@
+x-backend-settings: &backend-settings
+  PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
+  SECRET_KEY: ${SECRET_KEY:?Variable not set}
+  FIRST_SUPERUSER: ${FIRST_SUPERUSER:?Variable not set}
+  FIRST_SUPERUSER_PASSWORD: ${FIRST_SUPERUSER_PASSWORD:?Variable not set}
+  DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/app
+  COMPARISON_PROVIDER: ${COMPARISON_PROVIDER:-mock}
+
 services:
 
   proxy:
@@ -55,15 +63,11 @@ services:
         condition: service_healthy
         restart: true
     environment:
-      PROJECT_NAME: ${PROJECT_NAME:?Variable not set}
-      SECRET_KEY: ${SECRET_KEY:?Variable not set}
-      FIRST_SUPERUSER: ${FIRST_SUPERUSER:?Variable not set}
-      FIRST_SUPERUSER_PASSWORD: ${FIRST_SUPERUSER_PASSWORD:?Variable not set}
+      <<: *backend-settings
       SMTP_HOST: ${SMTP_HOST}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       EMAILS_FROM_EMAIL: ${EMAILS_FROM_EMAIL}
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/app
       SENTRY_DSN: ${SENTRY_DSN:-}
       GEMINI_API_BASE_URL: ${GEMINI_API_BASE_URL:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -88,6 +92,22 @@ services:
       # Route HTTP traffic for this domain
       - traefik.http.routers.backend-http.rule=Host(`${DOMAIN:-localhost}`)
       - traefik.http.routers.backend-http.entrypoints=http
+
+  worker:
+    image: backend:latest
+    pull_policy: never
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      <<: *backend-settings
+      FASTAPI_ENV: ${FASTAPI_ENV:-}
+      SELECTION_API_BASE_URL: ${SELECTION_API_BASE_URL:-}
+      SELECTION_API_KEY: ${SELECTION_API_KEY:-}
+      COMPARISON_API_BASE_URL: ${COMPARISON_API_BASE_URL:-}
+      COMPARISON_API_KEY: ${COMPARISON_API_KEY:-}
 
 volumes:
   app-db-data:

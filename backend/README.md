@@ -65,11 +65,39 @@ The role migration replaces `is_superuser`. Before switching versions, review hi
 With the Compose database running, use these commands from the project root. The read-only mount supplies the current migration and application files even if the local image predates the changes.
 
 ```sh
-docker compose stop backend
-docker compose run --rm --no-deps -v ./backend:/app/backend:ro backend sh -ec 'alembic upgrade head && python -m app.initial_data && alembic check'
+docker compose stop worker backend
+docker compose run --rm --no-deps -v ./backend:/tmp/checkout:ro -w /tmp/checkout backend sh -ec 'python -m alembic upgrade head && python -m app.initial_data && python -m alembic check'
 ```
 
-Rebuild the backend image before serving requests with `docker compose up -d --build backend`. Coordinate the frontend switch to `role` and verify `GET /api/v1/users/me` before opening access. Downgrading to `bcc6a107aa29` drops all products. Downgrading further to `fe56fa70289e` reconstructs the legacy flag from each current role. See the [migration plan](../docs/schema.md).
+Rebuild the backend image before serving requests with `docker compose up -d --build backend worker`. Coordinate the frontend switch to `role` and verify `GET /api/v1/users/me` before opening access. Downgrading to `bcc6a107aa29` drops all products. Downgrading further to `fe56fa70289e` reconstructs the legacy flag from each current role. See the [migration plan](../docs/schema.md).
+
+### Selection and price comparison
+
+For an existing database at `e604155d1b6e`, verify a restorable backup and schedule the product index build during low traffic. Run each command from the project root after the previous one succeeds. The API and worker share the rebuilt image.
+
+```sh
+docker compose build backend
+docker compose stop worker backend
+docker compose run --rm --no-deps backend sh -ec 'alembic upgrade head && alembic check'
+docker compose up -d --wait backend worker
+```
+
+The database service must be running. The revisions are `de35d9679019` (selection) and `b268672fd01a` (comparison). Before downgrading, stop the API and worker and back up both modules. Downgrading to `e604155d1b6e` removes all seven tables and the product lookup index. Imported products remain in the catalog. Reinstalling the schema does not recover task history, import links or prices.
+
+Manual requests enqueue durable jobs and return HTTP 202. Poll the run ID using the [API contract](../docs/api.md). One comparison refresh covers all enabled targets for one product. The worker recovers jobs running for over five minutes, schedules due tasks and processes the oldest available job from each queue. It sleeps one second between idle rounds. Running several workers is supported.
+
+For local development, run `uv run python -m app.worker` in a second terminal under `backend/` after migration. Use `uv run python -m app.worker --once` for a single round, or `docker compose run --rm --no-deps worker python -m app.worker --once` from the project root with the built image.
+
+#### Data sources
+
+The default `mock` provider uses deterministic samples. Use an isolated database for demos because selection deduplication spans all tasks and sources. Configure authorized services in the root `.env` using the blank placeholders in [the example](../.env.example). Compose passes upstream credentials only to the worker.
+
+| Source | Server configuration | Request |
+| --- | --- | --- |
+| Selection | `SELECTION_API_BASE_URL`, `SELECTION_API_KEY`. Set the task provider to `real`. | `GET /hot-products` with `limit` and optional `category` |
+| Comparison | `COMPARISON_API_BASE_URL`, `COMPARISON_API_KEY`. Set `COMPARISON_PROVIDER=real` for the API and worker. | `GET /quote` with `platform` and `external_sku` |
+
+Both adapters append the path to the configured HTTPS base URL, send a Bearer token, disable redirects and use a 10-second HTTP timeout. Missing configuration or upstream errors produce failed results without a mock fallback. Quotes must match the configured SKU and platform, use CNY and supply a positive `unit_price`. A boolean `spec_changed` flag set to true rejects a changed specification. Recreate the API and worker with `docker compose up -d --wait backend worker` after changing settings.
 
 ### Create an example operator
 
@@ -113,7 +141,7 @@ If you use GitHub Actions, the tests will run automatically.
 The Compose image omits `tests/`. With the development database running, mount the backend checkout read-only from the repository root.
 
 ```bash
-docker compose run --rm --no-deps -e FASTAPI_ENV=development -e PYTHONDONTWRITEBYTECODE=1 -v ./backend:/app/backend:ro backend python -m pytest -p no:cacheprovider -q tests/
+docker compose run --rm --no-deps -e FASTAPI_ENV=development -e PYTHONDONTWRITEBYTECODE=1 -v ./backend:/tmp/checkout:ro -w /tmp/checkout backend python -m pytest -p no:cacheprovider -q tests/
 ```
 
 Pytest creates randomly named PostgreSQL databases, runs Alembic and drops only those databases during cleanup. The test database user needs `CREATEDB` and permission to install `uuid-ossp`. The Compose development user supports both. Append `-x` to stop on the first failure.
