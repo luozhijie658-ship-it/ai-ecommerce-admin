@@ -39,10 +39,10 @@ The setup is also already configured so you can run the tests through the VS Cod
 
 ## Full Stack with Docker Compose
 
-To run the backend and built frontend in Docker Compose:
+For an existing installation, complete the [role migration](#roles-and-products) before starting the new backend. For a fresh database, run from the project root.
 
 ```console
-$ docker compose run --rm backend bash scripts/prestart.sh
+$ docker compose run --rm --build backend bash scripts/prestart.sh
 $ docker compose watch
 ```
 
@@ -56,6 +56,44 @@ To open a shell in the backend container:
 
 ```console
 $ docker compose exec backend bash
+```
+
+### Roles and products
+
+The role migration replaces `is_superuser`. Before switching versions, review historical signups, disable unauthorized accounts and verify that at least one active administrator will remain. Both roles can read product costs. Stop all writers and verify a restorable backup before upgrading. Keep the old API offline after the migration.
+
+With the Compose database running, use these commands from the project root. The read-only mount supplies the current migration and application files even if the local image predates the changes.
+
+```sh
+docker compose stop backend
+docker compose run --rm --no-deps -v ./backend:/app/backend:ro backend sh -ec 'alembic upgrade head && python -m app.initial_data && alembic check'
+```
+
+Rebuild the backend image before serving requests with `docker compose up -d --build backend`. Coordinate the frontend switch to `role` and verify `GET /api/v1/users/me` before opening access. Downgrading to `bcc6a107aa29` drops all products. Downgrading further to `fe56fa70289e` reconstructs the legacy flag from each current role. See the [migration plan](../docs/schema.md).
+
+### Create an example operator
+
+On an empty user table, initialization creates one active administrator from `FIRST_SUPERUSER` and `FIRST_SUPERUSER_PASSWORD`. On subsequent starts it preserves existing roles and emails. Public signup is disabled. Use an administrator's token to create accounts through `POST /api/v1/users/`. If omitted, `role` defaults to `operator`.
+
+This PowerShell example prompts for the administrator credentials and a separate operator password. Run it against the local development API with Mailpit running. Use an unused email address.
+
+```powershell
+& {
+    $api = 'http://localhost:8000/api/v1'
+    $admin = Get-Credential -Message 'Enter the administrator email and password'
+    $token = Invoke-RestMethod -Method Post -Uri "$api/login/access-token" -Body @{
+        username = $admin.UserName
+        password = $admin.GetNetworkCredential().Password
+    }
+    $operator = Get-Credential -UserName 'operator@example.com' -Message 'Set an operator password (8–128 characters)'
+    $body = @{
+        email = $operator.UserName
+        password = $operator.GetNetworkCredential().Password
+        role = 'operator'
+    } | ConvertTo-Json
+    $headers = @{ Authorization = "Bearer $($token.access_token)" }
+    Invoke-RestMethod -Method Post -Uri "$api/users/" -Headers $headers -ContentType 'application/json' -Body $body
+}
 ```
 
 ## Backend Tests
@@ -72,23 +110,17 @@ If you use GitHub Actions, the tests will run automatically.
 
 ### Test a Running Stack
 
-If your stack is already up and you just want to run the tests, you can use:
+The Compose image omits `tests/`. With the development database running, mount the backend checkout read-only from the repository root.
 
 ```bash
-docker compose exec backend bash scripts/tests-start.sh
+docker compose run --rm --no-deps -e FASTAPI_ENV=development -e PYTHONDONTWRITEBYTECODE=1 -v ./backend:/app/backend:ro backend python -m pytest -p no:cacheprovider -q tests/
 ```
 
-The `/app/backend/scripts/tests-start.sh` script calls `pytest`. If you need to pass extra arguments to `pytest`, you can pass them to that command and they will be forwarded.
-
-For example, to stop on first error:
-
-```bash
-docker compose exec backend bash scripts/tests-start.sh -x
-```
+Pytest creates randomly named PostgreSQL databases, runs Alembic and drops only those databases during cleanup. The test database user needs `CREATEDB` and permission to install `uuid-ossp`. The Compose development user supports both. Append `-x` to stop on the first failure.
 
 ### Test Coverage
 
-When the tests run, they generate `htmlcov/index.html`. Open it in your browser to inspect the test coverage.
+The local `scripts/test.sh` command generates `htmlcov/index.html`. Open it in your browser to inspect the test coverage.
 
 ## Migrations
 

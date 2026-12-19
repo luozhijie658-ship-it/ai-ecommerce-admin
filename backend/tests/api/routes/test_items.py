@@ -7,6 +7,34 @@ from app.core.config import settings
 from tests.utils.item import create_random_item
 
 
+def test_operator_can_manage_only_own_items(
+    client: TestClient, normal_user_token_headers: dict[str, str], db: Session
+) -> None:
+    headers = normal_user_token_headers
+    items_url = f"{settings.API_V1_STR}/items/"
+    me = client.get(f"{settings.API_V1_STR}/users/me", headers=headers).json()
+    other_item = create_random_item(db)
+
+    created = client.post(items_url, headers=headers, json={"title": "Original"})
+    assert created.status_code == 200
+    own_item = created.json()
+    assert own_item["owner_id"] == me["id"]
+
+    page = client.get(items_url, headers=headers).json()
+    assert page["count"] == len(page["data"])
+    assert own_item in page["data"]
+    assert all(item["owner_id"] == me["id"] for item in page["data"])
+    assert all(item["id"] != str(other_item.id) for item in page["data"])
+
+    url = f"{items_url}{own_item['id']}"
+    assert client.get(url, headers=headers).json() == own_item
+    updated = client.put(url, headers=headers, json={"title": "Revised"})
+    assert updated.status_code == 200
+    assert updated.json()["title"] == "Revised"
+    assert client.delete(url, headers=headers).status_code == 200
+    assert client.get(url, headers=headers).status_code == 404
+
+
 def test_create_item(
     client: TestClient, superuser_token_headers: dict[str, str]
 ) -> None:
