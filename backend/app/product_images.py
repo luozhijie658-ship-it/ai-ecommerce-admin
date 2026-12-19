@@ -36,17 +36,22 @@ def _request_image(body: ProductImageRequest) -> httpx.Response:
         prompt += f"\n补充描述：{body.description}"
 
     try:
-        url = httpx.URL(f"{base}/v1beta/models/{model}:generateContent")
+        # Validate the relay origin before adding the Gemini endpoint.
+        url = httpx.URL(base)
         if (
             url.scheme != "https"
             or not url.host
+            or "%" in url.host
+            or "\\" in url.host
+            or (url.port is not None and not 1 <= url.port <= 65535)
             or url.userinfo
+            or url.path != "/"
             or url.query
             or url.fragment
         ):
-            raise httpx.InvalidURL("Invalid Gemini endpoint")
+            raise httpx.InvalidURL("Invalid Gemini base URL")
         response = httpx.post(
-            url,
+            url.copy_with(path=f"/v1beta/models/{model}:generateContent"),
             headers={"x-goog-api-key": key},
             json={
                 "contents": [{"parts": [{"text": prompt}]}],

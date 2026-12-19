@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test"
-import { LoginService, ProductsService } from "../src/client"
+import { LoginService, ProductsService, UsersService } from "../src/client"
 import { firstSuperuser, firstSuperuserPassword } from "./config"
 import { createUser } from "./utils/privateApi"
 import { randomEmail, randomPassword } from "./utils/random"
@@ -10,6 +10,15 @@ const button = (scope: Page | Locator, name: string) =>
 
 const generateImage = "**/api/v1/products/generate-image"
 
+async function adminApiOptions() {
+  const baseURL = process.env.VITE_API_URL
+  const { data } = await LoginService.loginAccessToken({
+    baseURL,
+    body: { username: firstSuperuser, password: firstSuperuserPassword },
+  })
+  return { baseURL, auth: data.access_token }
+}
+
 // The pagination fixture changes the contents of the first page.
 test.describe.configure({ mode: "default" })
 
@@ -19,20 +28,22 @@ test("Operators and admins share products and follow the review lifecycle", asyn
   baseURL,
 }) => {
   test.setTimeout(60_000)
+  const options = await adminApiOptions()
   const email = randomEmail()
   const password = randomPassword()
   const user = await createUser({ email, password })
-  const name = `白瓷马克杯 ${user.id.slice(0, 8)}`
-  const operator = await browser.newPage({
-    baseURL,
-    storageState: { cookies: [], origins: [] },
-  })
-  const operatorRow = operator.getByRole("row").filter({ hasText: name })
-  const adminRow = admin.getByRole("row").filter({ hasText: name })
-  const form = operator.getByRole("dialog")
-  const adminDialog = admin.getByRole("dialog")
-
+  let operator: Page | undefined
   try {
+    const name = `白瓷马克杯 ${user.id.slice(0, 8)}`
+    operator = await browser.newPage({
+      baseURL,
+      storageState: { cookies: [], origins: [] },
+    })
+    const operatorRow = operator.getByRole("row").filter({ hasText: name })
+    const adminRow = admin.getByRole("row").filter({ hasText: name })
+    const form = operator.getByRole("dialog")
+    const adminDialog = admin.getByRole("dialog")
+
     await logInUser(operator, email, password)
     await operator.goto("/products")
     const original = new URL("/images/sample-mug.webp", operator.url()).href
@@ -158,7 +169,11 @@ test("Operators and admins share products and follow the review lifecycle", asyn
     expect((await refreshed).ok()).toBe(true)
     await expect(operatorRow).toHaveCount(0)
   } finally {
-    await operator.close()
+    try {
+      await operator?.close()
+    } finally {
+      await UsersService.deleteUser({ ...options, path: { user_id: user.id } })
+    }
   }
 })
 
@@ -244,12 +259,7 @@ test("Filter 101 products, page past 100 and recover a stale status", async ({
   page,
 }) => {
   test.setTimeout(90_000)
-  const baseURL = process.env.VITE_API_URL
-  const { data } = await LoginService.loginAccessToken({
-    baseURL,
-    body: { username: firstSuperuser, password: firstSuperuserPassword },
-  })
-  const options = { baseURL, auth: data.access_token }
+  const options = await adminApiOptions()
   const prefix = `杯%_${crypto.randomUUID().slice(0, 8)}`
   const ids: string[] = []
   try {

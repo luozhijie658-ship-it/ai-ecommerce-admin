@@ -109,6 +109,12 @@ def test_generate_and_preview_product_image(
     [
         ("GEMINI_API_BASE_URL", ""),
         ("GEMINI_API_BASE_URL", "http://gemini.example.test"),
+        ("GEMINI_API_BASE_URL", ENDPOINT),
+        ("GEMINI_API_BASE_URL", "https://gemini.example.test/v1beta/"),
+        ("GEMINI_API_BASE_URL", "https://invalid host"),
+        ("GEMINI_API_BASE_URL", "https://gemini.example.test:65536"),
+        ("GEMINI_API_BASE_URL", "https://gemini.example.test?version=1"),
+        ("GEMINI_API_BASE_URL", "https://gemini.example.test#fragment"),
         ("GEMINI_API_KEY", SecretStr("")),
         ("GEMINI_IMAGE_MODEL", ""),
     ],
