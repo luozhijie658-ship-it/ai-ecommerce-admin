@@ -1,0 +1,123 @@
+# 接口、菜单与商品审核
+
+**设计稿，尚未实施。** 本文区分模板现状和目标权限。用户与商品字段见 [数据模型](schema.md)，验证步骤见 [进度清单](progress.md)。接口统一使用 `settings.API_V1_STR`，默认前缀为 `/api/v1`，下表省略此前缀。
+
+## 模板现状
+
+| 位置 | 当前行为 | 目标设计 |
+| --- | --- | --- |
+| [models.py](../backend/app/models.py) | `UserBase.is_superuser` 随 `UserPublic` 返回，`UserUpdate` 可写该布尔值 | 统一改为 `role`，仅管理员建号和管理他人时可赋值 |
+| [deps.py](../backend/app/api/deps.py) | `get_current_user` 解码 JWT，按 `sub` 查库并校验 `is_active`。`get_current_active_superuser` 再检查布尔值 | 保留 `SessionDep`、`CurrentUser`，在其上定义 `get_current_active_admin`，检查 `role == "admin"` |
+| [users.py](../backend/app/api/routes/users.py) | 列表、创建、按 ID 修改和删除依赖超管。按 ID 查询允许本人或超管。`/me` 允许自助管理，超管不能自删。`/signup` 匿名开放 | 管理接口改用 `Depends(get_current_active_admin)`，同步替换函数内的本人及角色判断，移除公开注册 |
+| [items.py](../backend/app/api/routes/items.py)、[login.py](../backend/app/api/routes/login.py)、[utils.py](../backend/app/api/routes/utils.py) | 个人条目直接检查布尔值，密码恢复邮件预览和测试邮件依赖超管 | 逐处改用新角色，保留原数据范围及管理员限制 |
+| [AppSidebar.tsx](../frontend/src/components/Sidebar/AppSidebar.tsx)、[User.tsx](../frontend/src/components/Sidebar/User.tsx) | 主菜单固定 Dashboard、Items，超管追加 Admin。用户菜单含 User Settings 和退出 | 主菜单追加商品库，Admin 只对 `admin` 可见，设置按角色显示操作 |
+| [_layout.tsx](../frontend/src/routes/_layout.tsx)、[admin.tsx](../frontend/src/routes/_layout/admin.tsx)、[useAuth.ts](../frontend/src/hooks/useAuth.ts) | 布局只看本地令牌是否存在。`useAuth` 缓存 `readUserMe()`，管理页 `beforeLoad` 再请求本人并检查 `is_superuser` | 沿用 `GET /users/me` 的 `role` 驱动菜单和路由守卫，后端逐请求鉴权 |
+
+登录仍通过 OAuth2 表单换取令牌，沿用 [现有 JWT](../backend/app/core/security.py) 的 `sub` 和 `exp`。权限以本次查库的角色为准，角色变更或停用在下一次请求生效。前端缓存、请求体及客户端保存的角色均不能授予权限。
+
+## 模块 0 · 角色与安全收口
+
+### 关闭公开注册
+
+1. 移除 **`POST /api/v1/users/signup`** 的 `register_user` 路由和无引用的 `UserRegister`。匿名、管理员和运营均不能通过旧地址建号。移除后 OpenAPI 无此操作，实测应为 404 或 405，用户数不变。`/users/{user_id}` 仍可能匹配路径并产生 405。
+2. 移除 [登录页](../frontend/src/routes/login.tsx) 的注册链接、[注册页](../frontend/src/routes/signup.tsx) 及 `useAuth.signUpMutation`。重建路由树和 OpenAPI 客户端，直接访问 `/signup` 不再显示注册表单。保留登录、找回和重置密码。
+3. 初始管理员由启动流程创建。生产环境后续建号统一走管理员的 `POST /users/`。另有 [开发专用建号接口](../backend/app/api/routes/private.py) `POST /private/users/`，当前仅 [FASTAPI_ENV 为 development 时挂载](../backend/app/api/main.py)。限隔离开发测试环境使用，只能创建 `operator`。生产部署须验证路由和 OpenAPI 均无此入口。
+
+### 用户及模板接口权限矩阵
+
+以下权限适用于启用账号。公开接口无需登录，其余均要求 Bearer 令牌。商品接口另见下表。
+
+| 方法与路径 | admin 管理员 | operator 运营 |
+| --- | --- | --- |
+| `POST /login/access-token`、`POST /password-recovery/{email}`、`POST /reset-password/`、`GET /utils/health-check/` | 公开，重置须有效重置令牌 | 同左 |
+| `POST /users/signup` | 已规划移除 | 已规划移除 |
+| `POST /login/test-token`、`GET /users/me` | 本人，返回含 `role` 的 `UserPublic` | 同左 |
+| `PATCH /users/me`、`PATCH /users/me/password` | 本人资料、密码 | 同左 |
+| `DELETE /users/me` | 禁止 | 允许自删，沿用模板 |
+| `GET /users/`、`POST /users/` | 查看用户列表、创建账号并指定角色 | 禁止 |
+| `GET /users/{user_id}` | 任意用户 | 仅本人 |
+| `PATCH /users/{user_id}`、`DELETE /users/{user_id}` | 仅管理他人，可改角色、启停或删除 | 禁止 |
+| `POST /password-recovery-html-content/{email}`、`POST /utils/test-email/` | 允许 | 禁止 |
+| `GET /items/`、`GET /items/{id}`、`PUT /items/{id}`、`DELETE /items/{id}` | 全部个人条目 | 仅自己拥有的条目 |
+| `POST /items/` | 以本人为所有者创建 | 同左 |
+
+### 账号保护与错误处理
+
+- 个人资料只能改 `email`、`full_name`。自助接口提交 `role`、`is_superuser`、`is_active` 等越界字段返回 422，数据库不变。管理员也通过 `/users/me` 修改本人资料。管理接口禁止针对自身的改删，返回 403。涉及停用、降级、删除的事务须防止并发操作移除最后一名启用的管理员，冲突返回 409。
+- 延续模板错误语义。缺少令牌返回 401，无效令牌或角色不足返回 403，令牌关联账号不存在返回 404，账号停用返回 400。[前端全局处理](../frontend/src/main.tsx) 目前遇到 401 或 403 都会清除令牌。目标是在业务接口返回 403 后复核当前用户，身份仍有效则提示无权限并更新菜单，身份失效才返回登录页。复核请求本身不得递归重试。
+
+### 菜单与页面权限矩阵
+
+| 入口 | admin 管理员 | operator 运营 |
+| --- | --- | --- |
+| Dashboard `/`、Items `/items` | 可见、可访问 | 可见、可访问，条目仅本人 |
+| Admin `/admin` | 可见，管理账号与角色 | 隐藏，直接访问重定向至 `/` |
+| 商品库 `/products`（模块 1 新增） | 查看、录入、编辑、审核、上下架、删除 | 查看、录入、编辑、上下架，隐藏审核和删除 |
+| User Settings `/settings` | 个人资料、改密，隐藏自删 | 个人资料、改密、自删 |
+| 退出、外观设置 | 可用 | 可用 |
+| 注册 `/signup` | 无入口、无表单 | 无入口、无表单 |
+
+- 管理页的 [新增](../frontend/src/components/Admin/AddUser.tsx)、[编辑](../frontend/src/components/Admin/EditUser.tsx) 和 [角色列](../frontend/src/components/Admin/columns.tsx) 改用两种角色及中文标签，新建默认运营。保留隐藏本人管理操作的逻辑。
+- 新增用户及 [改密](../frontend/src/components/UserSettings/ChangePassword.tsx) 表单目前直接提交完整表单值，需与编辑用户一致，排除仅用于前端校验的 `confirm_password` 字段。
+- [设置页](../frontend/src/routes/_layout/settings.tsx) 目前对三个标签执行 `slice(0, 3)` 仍会显示全部，需按角色明确过滤自删入口。退出或切换账号时清理当前用户及受限数据缓存。
+
+## 模块 1 · 商品库
+
+两种角色共享商品资料（含成本）。**仅管理员可审核和删除商品。** 运营可维护资料并对已审核的商品执行上下架。两种角色都受同一套状态规则约束。
+
+按 [Items 路由](../backend/app/api/routes/items.py) 的组织方式新增 `backend/app/api/routes/products.py`，定义 `APIRouter(prefix="/products", tags=["products"])`，在 [api/main.py](../backend/app/api/main.py) 注册。[app/main.py](../backend/app/main.py) 统一添加版本前缀，并按首个 tag 和函数名生成操作 ID。复用 `SessionDep`、`CurrentUser` 及管理员依赖。
+
+### 商品接口权限矩阵
+
+| 方法与路径 | 请求和成功响应 | admin | operator |
+| --- | --- | --- | --- |
+| `GET /products/` | 查询参数 → `ProductsPublic` | 全库 | 全库 |
+| `GET /products/{id}` | UUID → `ProductPublic` | 允许 | 允许 |
+| `POST /products/` | `ProductCreate` → `ProductPublic` | 创建待审核商品 | 同左 |
+| `PUT /products/{id}` | `ProductUpdate` → `ProductPublic` | 非上架状态可编辑 | 同左 |
+| `PATCH /products/{id}/status` | `ProductStatusUpdate` → `ProductPublic` | 审核、上架、下架、重新上架 | 上架、下架、重新上架 |
+| `DELETE /products/{id}` | UUID → `Message` | 仅非上架状态可物理删除 | 禁止 |
+
+沿用模板成功响应 200。创建及编辑只接收 `name`、`category`、`image_url`、`cost_price`、`sale_price`、`source_platform`。新建除主图外均必填。编辑沿用 `PUT /items/{id}` 的部分更新方式，使用 `model_dump(exclude_unset=True)` 和 `sqlmodel_update`。省略表示保留，仅 `image_url` 可显式传 `null` 清空。拒绝空更新体及越界字段，包括 `id`、`status`、创建或更新时间。金额在前端按十进制字符串传输，响应按 `Decimal` 输出字符串，时间为带时区的 ISO 8601。
+
+例如，运营向 `POST /api/v1/products/` 提交以下内容，服务端返回完整商品，含生成的 UUID、两个时间字段及 `status="pending_review"`。
+
+```json
+{
+  "name": "白瓷马克杯",
+  "category": "杯具",
+  "image_url": null,
+  "cost_price": "12.50",
+  "sale_price": "29.90",
+  "source_platform": "1688"
+}
+```
+
+### 搜索、筛选与分页
+
+| 参数 | 规则 |
+| --- | --- |
+| `q` | 可选，按名称做大小写不敏感的子串搜索，去首尾空白，空白视为未传，最长 255 字符。`%`、`_` 作为普通字符 |
+| `category`、`source_platform` | 可选，去首尾空白后精确匹配，长度同字段限制 |
+| `status` | 可选，精确匹配四种状态之一 |
+| `skip`、`limit` | 偏移量默认 0 且非负，每页默认 100，范围 1–100 |
+
+所有条件按 AND 组合。用相同条件分别查询页数据和分页前的总数 `count`，按 `created_at DESC, id DESC` 稳定排序后执行 `offset(skip).limit(limit)`。无匹配时返回 `{"data":[],"count":0}`，翻过末页则 `data` 为空且保留真实总数。
+
+例如 `GET /api/v1/products/?q=马克杯&category=杯具&source_platform=1688&status=pending_review&skip=0&limit=20` 返回符合上述条件的前 20 条和匹配总数。前端将筛选条件和分页参数放入 TanStack Query 的查询键，条件变化时重置 `skip`。以服务端 `count` 翻页，避免像示例 Items 页一样只在首批 100 条上做本地分页。
+
+### 商品状态流转
+
+创建时服务端固定写入 `pending_review`（待审核）。状态接口只接收目标状态，例如 `{"status":"approved"}`。表中前四行是该接口允许的全部流转，最后一行由资料编辑自动触发。
+
+| 当前状态 | 操作 | 结果状态 | 可执行角色 |
+| --- | --- | --- | --- |
+| `pending_review` 待审核 | 审核通过 | `approved` 已审核 | 仅 admin |
+| `approved` 已审核 | 上架 | `listed` 已上架 | admin、operator |
+| `listed` 已上架 | 下架 | `delisted` 已下架 | admin、operator |
+| `delisted` 已下架 | 原资料未变，重新上架 | `listed` 已上架 | admin、operator |
+| `approved` 或 `delisted` | `PUT` 实际改变任一业务字段 | `pending_review` 待复审 | admin、operator |
+
+- 待审核时编辑仍为待审核。资料无实质变化时保留原状态及更新时间。上架中编辑或由管理员删除均返回 409，须先下架。下架后改动资料须再次审核才能上架。
+- 重复设置当前状态、跳过审核上架、通过状态接口直接退回待审核等表外流转均返回 409。运营尝试审核或删除返回 403。商品不存在返回 404。非法 UUID、枚举、金额或分页参数等输入错误返回 422。
+- 编辑、流转和删除在同一事务内锁定目标行，按数据库最新状态校验，再写入并提交。资料、状态和 `updated_at` 同步更新，失败则回滚。并发重复上架最多成功一次，其余返回 409。前端按角色与当前状态共同显示操作，冲突时刷新详情和列表。
