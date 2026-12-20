@@ -1,4 +1,6 @@
-# 模块 0 至 9 进度清单
+# 模块 0 至 10 进度清单
+
+**当前阶段为[模块 10 设计待确认](#模块-10--全局审计日志readme-与面试演示)。** 模块 8、9 已通过第五轮独立验收。沿用[收官基线](#收官基线)，主机直启仍有 [1 个静态资源 P1](#静态资源-p1-关闭方案)。以下旧版部署和测试记录按当时版本保留。
 
 [模块 8 · AI 智能客服](#智能客服开发顺序)和[模块 9 · 经营数据看板](#看板开发顺序)已完成[后端隔离库验证](#模块-89-后端验证)和[前端联调](#模块-89-前端验证)。当前 Alembic head 为 `a71c6d5f6cbe`。
 
@@ -10,13 +12,15 @@
 
 ### 前端验证记录
 
+> 下方历次 `--outDir dist` 仅为历史测试记录。整站构建应使用默认输出目录 `backend/app/frontend/`。防止路径被覆盖的措施及双环境复验仍待实施，见 [P1 关闭方案](#静态资源-p1-关闭方案)。
+
 #### 模块 8、9 前端验证
 
 - 对照本地 FastAPI 源码导出的 OpenAPI 和运行中的 `/api/v1/openapi.json`，路径和模型定义一致。重建 `SupportService`、`DashboardService`、类型及路由树。RPA 与看板的 `Summary` 同名，原 RPA 页面及测试仅调整类型导入。
 - [知识库管理](../frontend/src/routes/_layout/support_.documents.tsx)支持按类型、标题或正文查询、分页、查看全文、版本和分块数。仅管理员可新增、编辑和删除，写入时校验版本，遇到编辑冲突保留草稿。[知识库测试](../frontend/tests/documents.spec.ts)覆盖双角色权限、401 字符分块、版本冲突和窄屏分页。
 - [AI 智能客服](../frontend/src/routes/_layout/support.tsx)沿用登录守卫和账号清理逻辑。两种角色只能访问本人会话，可新建、切换、翻页和按商品提问。[会话测试](../frontend/tests/support.spec.ts)覆盖同浏览器切换账号、问答顺序、来源删除及改价后的历史引用、模拟标识、转人工、回执丢失后同键重发和 409 后刷新历史。
 - [经营数据看板](../frontend/src/routes/_layout/index.tsx)读取团队汇总和订单趋势。按 UTC 下单日展示订单量、有效销售额，切换近 7 天或近 30 天只刷新趋势。[看板测试](../frontend/tests/dashboard.spec.ts)核对双角色真实接口、零值与不可计算的比率、单独重试、缺日和跨时区日期。仅测试用例为边界条件和错误响应提供受控数据。
-- TypeScript 6.0.3（含测试）、Biome 2.6.9 Lint 和按 LF、CRLF 分组的 `biome check` 通过。生产构建在 `frontend/` 运行 `npm run build -- --outDir dist`，Vite 8.3.8 仅输出至 `frontend/dist/`。已在 1366 和 390 像素宽度检查三个页面。
+- TypeScript 6.0.3（含测试）、Biome 2.6.9 Lint 和按 LF、CRLF 分组的 `biome check` 通过。当时在 `frontend/` 覆盖 Vite 8.3.8 输出至 `frontend/dist/`，未更新本机 FastAPI 托管目录，见 [P1](#静态资源-p1-关闭方案)。已在 1366 和 390 像素宽度检查三个页面。
 - 使用本机 Chrome 和 Playwright 1.65.1 运行[全量隔离回归](../frontend/scripts/isolated_playwright.py)，**100 项通过，0 失败，0 跳过**，含登录准备和模块 8、9 新增的 10 项。临时 PostgreSQL 18 升级至 `a71c6d5f6cbe`，客服使用 `SUPPORT_LLM_PROVIDER=mock` 和实际检索服务。未调用外部模型。补充联调在另一临时库完成一笔订单和两轮提问，核对汇总、7 天和 30 天趋势中的有效 GMV 均为 59.80 元，命中率与转人工率各为 50.00%。回归结束后已核实临时 PostgreSQL、Mailpit 容器以及登录态、报告、导出文件和截图均已清理。
 
 #### 本机查看模块 8、9
@@ -384,3 +388,158 @@ docker compose up -d --build --wait backend worker
 - [x] 本地使用默认 mock、临时测试库与模拟上游运行新增 pytest 和全量回归，完成 Ruff 和 mypy。版本、通过数及未验证项见[后端验证](#模块-89-后端验证)。
 - [x] 前端类型检查、Biome、生产构建及双角色 Playwright 全量隔离回归，结果见[前端验证记录](#模块-89-前端验证)。
 - [ ] CI 断网回归。
+
+## 模块 10 · 全局审计日志、README 与面试演示
+
+**角色 1 设计稿，等待确认。** 仅更新本清单及 [schema.md](schema.md#模块-10--全局审计日志)、[api.md](api.md#模块-10--全局审计日志)。未实施审计、迁移或构建改动，尚未创建演示材料。确认后再交给角色 2。
+
+| 交付项 | 设计结论 | 通过条件 |
+| --- | --- | --- |
+| [全局审计](schema.md#审计表与索引) | 新增 1 张只追加表，成功变更与审计同事务，拒绝事件独立记录 | 对照[关键写入点](schema.md#关键写入点与对账)核验事务、身份快照、敏感数据和重放 |
+| [审计日志页面](api.md#审计日志页面) | 仅管理员使用，列表与 CSV 共用六项筛选，详情复用列表行 | 两个 GET 对运营均返回 403，导出与列表全量对账，逐单元格防公式注入 |
+| [静态资源](#静态资源-p1-关闭方案) | 保留一个生产产物目录，构建前阻止错误覆盖 | 本机与 Docker 在 8000 端口复验通过后关闭 P1 |
+| [README](#根目录-readme-升级结构) 与[演示](#三分钟面试演示脚本规划) | 交代工程证据、启动与测试入口，用一笔订单贯穿 180 秒 | 新环境照文档可启动，演示中退库、GMV 和操作者可核对 |
+
+### 收官基线
+
+- 现有交接记录将 2026-12-21 模块 8、9 第五轮独立验收对应到 `c6e0168`，结论通过，遗留 **0 个 P0、1 个 P1**。上一轮后端 pytest 619/619、Chromium Playwright 100/100。上文 425 项等数字保留各阶段原始记录。断网 CI、真实影刀及真实模型联调仍待验证。
+- [现有表清单](schema.md#模块-10--全局审计日志)共 30 张，含 `alembic_version`。当前唯一 head `a71c6d5f6cbe`。目标只新增 `audit_logs`，含版本表共 31 张。历史审计从新版本启用时开始。
+- **RAG 防幻觉回归基准为历史 86/86。** 据交接记录，上一轮部署镜像副本和同提交无缓存镜像各自在隔离 PostgreSQL 18.7 上以 `mock` 经 HTTP 回放同一批 86 题。前三轮原题 55 项、第四轮固定 JSON 31 项。每套 32 次有据回答、54 次转人工，逐项核对答复、引用和落库。两套环境不累加，已纳入 pytest 的 31 项不再重复计数。该结果只表示固定样本符合预期，不外推线上准确率。
+- **可复核范围。** 当前仓库有[第四轮 31 题](../backend/tests/fixtures/模块8-9复测用例-00b8392a.json)及[回放用例](../backend/tests/test_support_acceptance.py)，未见第五轮原始报告及另 55 题的完整回放包。以上验收数字沿用既有记录，本次设计未重跑。后续 README 将历史结果与当前可执行的复测命令分列。
+
+### 静态资源 P1 关闭方案
+
+**当前仍开放。** [Vite 第 9～11 行](../frontend/vite.config.ts#L9-L11)默认 `outDir: "../backend/app/frontend"`、`emptyOutDir: true`。[后端第 14 行](../backend/app/main.py#L14)从 `__file__` 所在目录定位 `frontend`，[第 49 行](../backend/app/main.py#L49)用 `app.frontend("/", directory=FRONTEND_DIR)` 托管。两处默认值已指向同一目录。历史本机验证命令用 `--outDir dist` 覆盖配置，生成的新包留在 `frontend/dist`。单独重启 FastAPI 不会触发 Vite 构建。
+
+本机只读核对发现，托管目录的入口引用 `index-DIEnQt7f.js`，而 `frontend/dist` 引用 `index-72v0dccB.js`。检索「知识库」，旧包 23 个 JS 中 0 个命中，新包 63 个中 5 个命中。交接记录显示 Docker 内 75 个前端文件与当时干净构建一致。文件名和数量仅用于定位旧包，不作为新版本验收阈值。
+
+| 环节 | 确认后统一约定 |
+| --- | --- |
+| 构建 | 仓库内唯一生产产物目录为 `backend/app/frontend/`。Vite 显式用 `path.resolve(import.meta.dirname, "../backend/app/frontend")`，保留 `emptyOutDir: true`。在构建阶段的 `configResolved` 中按最终 `root` 解析 `build.outDir`，若与目标目录不一致，在清空或写入前报错。禁止双写、手工复制或按目录时间选包 |
+| 本机 | 先停旧静态服务，在根目录安装锁定依赖，进入 `frontend/` 执行 `bun run build`（已有 npm 环境可用 `npm run build`），不传 `--outDir`。整站启动每次先构建，失败即停。检查入口和资源后，在已配置 `DATABASE_URL` 且完成迁移的 `backend/` 运行 `uv run fastapi dev`，另启 `uv run python -m app.worker` |
+| API 地址 | 两端生产包将[客户端读取的 `VITE_API_URL`](../frontend/src/main.tsx#L13)固定为空字符串，向当前站点的 `/api/v1` 请求。Vite 构建配置只在 `build` 时覆盖该值，保留开发服务器和隔离 Playwright 使用独立 API 地址的能力 |
+| FastAPI | 使用 `Path(__file__).resolve().parent / "frontend"`，与进程工作目录无关。保留 API 和 `/media/products/` 路由优先，最后挂载 SPA。生产启动检查 `index.html` 及其引用的静态文件，缺失则给出构建提示并阻断启动。纯 API 开发和测试允许无包启动并告警。入口 HTML 每次重新验证缓存，带内容哈希的资源才可长缓存。绝不回退到 `frontend/dist` |
+| Docker | 保留[多阶段构建](../backend/Dockerfile#L9-L17)，在 `/app/frontend` 执行 `bun run build`，从构建阶段[复制](../backend/Dockerfile#L55) `/app/backend/app/frontend` 至运行阶段同路径。[.dockerignore](../.dockerignore)继续排除两份主机产物。禁止卷覆盖镜像中的前端目录。在 [Compose Watch](../compose.override.yml#L46-L56) 同步 `./backend` 的 `ignore` 中显式增加相对项 `app/frontend/`。源码变动后重新构建 backend 镜像并重建共用镜像的 API 与 worker 容器 |
+
+**关闭证据须覆盖两条路径。** 本机直启与 Docker 无缓存构建分别在隔离环境执行，验收访问实际 FastAPI 端口 8000。Vite 5173 和组件测试不能覆盖打包问题。Docker 在[首次初始化](#readme-启动与验收指南)时将构建步骤替换为 `docker compose build --no-cache backend`，后续重建用 `docker compose up -d --force-recreate --wait backend worker`。
+
+- [ ] 从无构建产物的副本完成标准构建。再用含旧包的副本执行新构建，保留一份过期 `frontend/dist` 验证它不会被读取。验证错误 `--outDir` 在写盘前被拒绝，缺失入口或资源无法通过发布检查。
+- [ ] 分别比对两端 HTTP 返回的 `index.html`、全部引用的 JS/CSS 和懒加载分块与**各自本次构建**的路径、内容摘要和响应类型。再构建一次含可辨识变更的版本，常规刷新后必须展示新内容，无旧引用、资源 404 或用 HTML 代替 JS。开启 Watch 时验证主机旧包不覆盖镜像。
+- [ ] 分别登录两种角色，直访及刷新 `/`、`/support`、`/support/documents`、`/audit-logs`。核对经营看板和客服实际请求、新菜单权限、`/api/v1/utils/health-check/`、`/api/v1/openapi.json` 及已知商品图的返回内容。记录提交、构建命令、入口和分块摘要、截图及两条路径的结果后，才把 P1 标为关闭。
+
+### 根目录 README 升级结构
+
+当前 [README.md](../README.md) 仍为 Full Stack FastAPI Template。确认后保留模板来源和许可，把首屏改为项目定位、业务图、可验证结果和快速体验入口。下列内容是后续编写顺序。
+
+1. **定位与边界。** 标题拟用「电商运营后台｜从选品到订单履约与有据客服」。面向管理员和运营，说明要解决的重复录入、错价、超卖和客服无依据承诺问题。标明模拟数据源、上架适配器、影刀执行器与客服模型模式，明确真实接入条件。
+2. **业务闭环图。** 仓库目前缺少 `docs/architecture.png`。后续据下方草图绘制并从根 README 以相对路径嵌入，加替代文字和文字版流程。图中区分 React 页面、FastAPI 与独立 worker、PostgreSQL 和文件卷三层。用虚线标出异步任务和外部适配器。
+3. **技术栈与目录。** React 19、TypeScript、Vite、TanStack Router/Query、Tailwind CSS、OpenAPI 生成客户端。Python 3.14、FastAPI、Pydantic、SQLModel、Alembic、PostgreSQL 18、独立 worker、Docker Compose、pytest 和 Playwright。链接 `frontend/`、`backend/app/`、三份设计文档及后续演示脚本。
+4. **模块全景。** 用下表展示责任边界和可演示证据。模块 10 在真正交付前保持「设计中」，演示与 README 不宣称已完成未验收能力。
+
+```mermaid
+flowchart LR
+    UI["管理员与运营 · React"] --> API["FastAPI · 权限检查"]
+    API --> S["选品去重"] --> P["商品库"] --> C["比价预警"] --> R["人工审核"]
+    R -->|驳回后修改重提| P
+    R -. 通过后提交 .-> W["worker · 自动上架"]
+    W -->|确认成功| I["已上架商品与库存"]
+    I -->|原子扣减| O["订单"]
+    O -->|取消退库| I
+    O -->|按当前状态重算 GMV| D["经营看板"]
+    API -. 独立任务队列 .-> T["影刀派发与回执"]
+    T --> F["报表卷"]
+    P --> G["商品图卷"]
+    K["知识库"] --> Q["有据客服或转人工"]
+    I -->|实时售价与库存| Q
+    Q -->|问答统计| D
+    API --> A["PostgreSQL · 业务表与只追加审计"]
+    W --> A
+    T --> A
+```
+
+| 模块 | 功能与操作角色 | 可展示证据 |
+| --- | --- | --- |
+| 0 | 管理员建号与授权，运营管理本人资料 | 公开注册关闭、角色即时复核、最后一名管理员保护 |
+| 1 | 两角色维护共享商品，管理员可删除 | 商品版本、状态约束、修改触发复审 |
+| 1.5 | 两角色按需生成商品主图 | WebP 预览与保存分离，外部服务可选 |
+| 2 | 管理员配置选品，两角色抓取和导入 | 同款跨平台去重，首次导入进入待审 |
+| 3 | 管理员绑定 SKU，两角色刷新报价 | 多平台价格历史、低价预警与异常隔离 |
+| 4 | 管理员决定，运营修改重提 | 版本冲突拦截、审核历史 |
+| 5 | 两角色批量上架与重试 | 每件独立任务、结果未确认时先查单 |
+| 6 | 两角色创建影刀任务，管理员管凭据 | 派发租约、签名防重放、模拟报表下载 |
+| 7 | 两角色管理订单和库存，管理员设置阈值 | 条件扣减、取消退库、流水和告警对账 |
+| 8 | 管理员维护知识库，两角色使用本人会话 | 原文引用、实时售价和库存、缺证转人工 |
+| 9 | 两角色查看经营数据 | 实时有效 GMV、7/30 天趋势和客服指标 |
+| 10 | 管理员查审计，项目提供部署与演示说明 | **设计中**，按动作追查、查看安全详情、导出 CSV |
+
+5. **AI 与工程亮点。** 每项给出一个可核对的例子。区分管理员和运营的业务分权，以及架构、后端、前端、独立验收的多角色协作。
+
+| 问题 | 做法 | README 可链接的证据 |
+| --- | --- | --- |
+| 多角色并行开发如何对齐 | 架构师定义数据与接口，后端交付迁移和 OpenAPI，前端按契约联调，独立验收按固定用例复测 | [数据模型](schema.md)、[接口矩阵](api.md)、[验收清单](#开发顺序与验收清单)，以静态资源 P1 说明问题如何复现和关闭 |
+| RAG 如何避免无依据承诺 | PostgreSQL 检索、商品实时数据、证据编号选择、原文与版本复核。缺证或冲突转人工 | [问答事务](schema.md#提问事务与防幻觉)、[有据回答与转人工示例](../frontend/tests/support.spec.ts#L92-L119)、[历史 86/86 基准](#收官基线)及适用范围 |
+| 多人抢购、整单失败或重复取消 | 按商品 UUID 顺序锁行，条件 `UPDATE … RETURNING` 原子扣库存，多商品整单回滚，唯一流水保证取消只退一次 | [并发取消](../backend/tests/api/routes/test_orders.py#L231)、[防超卖](../backend/tests/api/routes/test_orders.py#L283)、[整单回滚](../backend/tests/api/routes/test_orders.py#L375) |
+| RPA 重复请求与异常重试 | 独立授权、HMAC-SHA256、±300 秒时间窗、一次性 nonce、派发租约和幂等回执。区分自动上架与模拟填表 | [签名校验](../backend/app/rpa_auth.py)、[回执重放用例](../backend/tests/api/routes/test_rpa.py#L421)、[上架查单与恢复](schema.md#上架并发与恢复) |
+| 数据库安全与恢复 | 开发库端口仅绑定 `127.0.0.1:5432`，替换示例口令，隔离测试、备份及恢复对账。生产账号分离、审计只追加与导出防公式注入列为待验证项 | [开发配置](../compose.override.yml)、[临时测试库](../backend/tests/conftest.py)、[迁移与回退](schema.md#审计迁移与回退)。材料不得含真实凭据、用户邮箱、IP 或带登录态的截图 |
+
+6. **启动、验收与限制。** 按下节给出可复制命令、健康检查、两个角色的体验路径、历史结果与未验证范围。链接演示脚本及迁移回退说明，说明如何区分模拟和真实上游。最后保留模板致谢和许可证。
+
+### README 启动与验收指南
+
+下列为 README 拟采用的本地 Docker 一键启动段，须在新建隔离环境复验。先准备支持 `--wait` 的 Docker Compose v2，确保 5432、8000、8025、1025 端口空闲。首次从 `.env.example` 建立本地 `.env`，已有配置不要覆盖。设置项目名、初始管理员邮箱，分别生成独立随机的 `SECRET_KEY`、`FIRST_SUPERUSER_PASSWORD`、`POSTGRES_PASSWORD`，数据库口令使用 URL 安全字符。演示将 `COMPARISON_PROVIDER`、`LISTING_PROVIDER`、`RPA_EXECUTOR`、`SUPPORT_LLM_PROVIDER` 设为 `mock`，选品任务也选 `mock`，无需外部密钥。开发覆盖配置启用开发专用建号，API 与 worker 共用数据库账号，仅供隔离演示。
+
+在仓库根目录使用 PowerShell 7，按成功条件串联为一次执行。本机 Compose 加载 [compose.yml](../compose.yml) 和 [compose.override.yml](../compose.override.yml)。当前镜像启动命令不会自动迁移或建号，须显式运行[初始化](../backend/app/core/db.py)再启动共用该镜像的 API 与 worker。已有数据的环境另走[停写备份与迁移](schema.md#审计迁移与回退)。
+
+```powershell
+docker compose config --quiet &&
+docker compose build backend &&
+docker compose up -d --wait db mailpit &&
+docker compose run --rm --no-deps backend sh -ec 'alembic upgrade head && python -m app.initial_data && alembic check && alembic current' &&
+docker compose up -d --wait backend worker &&
+docker compose ps backend worker &&
+Invoke-RestMethod 'http://localhost:8000/api/v1/utils/health-check/'
+```
+
+- **冒烟。** 确认 backend 健康、worker 持续运行、迁移至唯一 head、健康接口返回 `true`。访问[首页](http://localhost:8000/)和 [API 文档](http://localhost:8000/docs)，使用初始管理员登录，在 Admin 创建演示运营账号。验证运营看不到审计入口且接口 403，管理员可筛选 `user.create`，核对建号记录与 CSV。结束时用 `docker compose stop worker backend mailpit db` 停止本演示环境，保留数据卷。
+- **后端。** 使用独立测试 PostgreSQL 实例和有建临时库权限的测试账号，单独配置 `DATABASE_URL` 与 `FASTAPI_ENV=development`。在 `backend/` 运行 `uv sync --frozen`、`uv run pytest -q`、`uv run ruff check app tests`、`uv run ruff format --check app tests`、`uv run mypy app tests`、`uv run ty check app`。禁止指向业务实例。
+- **前端。** 根目录 `bun install --frozen-lockfile`，在 `frontend/` 执行 `bunx tsc --noEmit -p tsconfig.json`、`bunx biome check src tests` 和[标准构建](#静态资源-p1-关闭方案)。混合行尾的检出按 LF 和 CRLF 文件分组，分别指定 `--line-ending=lf`、`--line-ending=crlf`。按[隔离回归脚本](#本机验证模块-45)运行 Chromium 全量测试，另验 FastAPI 静态托管。报告提交、环境、通过数、失败数、跳过数及未验证项。
+- **固定问答复测。** `uv run pytest -q tests/test_support_acceptance.py` 只覆盖仓库夹具 31 项。完整 86 项还需取原验收包中的 55 项输入、预期及初始化条件，复用同版隔离数据与 HTTP 回放，逐条比对答案、引用、落库和看板。缺少原始材料时只引用历史基线并明确本轮实测范围。
+
+### 三分钟面试演示脚本规划
+
+后续编写 `docs/demo-script.md`，按下列 **180 秒** 分镜准备逐句讲稿、操作、屏幕证据和异常替代步骤。主线只有一种商品「白瓷马克杯」和一笔订单，开场抛出问题「一笔已付款订单取消后，库存、销售额和操作责任能否同时对上？」
+
+**场前准备**
+
+1. 使用可复位的隔离演示库，初始无订单、无问答，API 和 worker 健康，自动化与客服使用 mock。两个隔离浏览器分别登录管理员和运营。只用虚构的演示身份。
+2. 用[杯具样本](api.md#选品数据源)手动运行一次选品，抓取 2 条并导入唯一候选。管理员绑定淘宝 `tb-cup-1`，**仅刷新一次报价**。[模拟序列](../backend/app/providers.py#L80-L105)首轮 24.90 元，第二轮 12.45 元，再刷新会改变预警结论。按[审核示例](api.md#驳回修改与重新提交)驳回，运营将售价从 29.90 改到 26.90 并重提。确认待审、版本 4、库存 0。
+3. 管理员预置一份[发货政策](api.md#知识库管理示例)，不放退货政策。预先完成一项影刀模拟报表任务，展示派发与回执即可。[报表使用固定样本](../backend/app/rpa_reports.py#L25-L53)，现场订单金额以经营看板为准。
+4. 预开任务、订单、看板与客服标签页，准备可复制的[两句测试问题](../frontend/tests/support.spec.ts#L92-L119)。排练时在同一 UTC 日完成下单和取消，避免跨日误读趋势。
+
+| 时间 | 现场操作 | 讲解与可观察结果 |
+| --- | --- | --- |
+| 00:00–00:15 | 打开 README 业务图，切到运营界面 | 「运营负责选品和履约，管理员控制审批与追溯。今天用一笔取消订单核对这条链。」点明模拟上游与实际数据库 |
+| 00:15–00:40 | 展开选品执行、比价和驳回历史，管理员打开待审队列并通过 | 两条样本去重为一件，竞品 24.90 元。售价调整后价差比例从 20.08% 降至 8.03%，预警解除。强调由管理员决定和校验版本 |
+| 00:40–01:05 | 运营提交自动上架，等待时切至预先完成的影刀模拟任务，展示派发和回执，再核对商品已上架 | 「平台确认成功才改上架状态。影刀走独立队列，真实客户端用签名、时间窗和一次性随机数防重放。」 |
+| 01:05–01:35 | 运营入库 7 件，手动下单 2 件，详情中确认付款。刷新看板 | 下单扣减 7 → 5，付款后有效 GMV 为 26.90 × 2 = 53.80 元。指向订单明细和扣减流水，说明条件更新与整单回滚 |
+| 01:35–02:05 | 客服选定该商品，问「这件商品的售价和可售库存是多少？普通订单发货时间？」再问「拆封后能无条件退货吗？」 | 展开商品与政策两条引用，核对 26.90 元、库存 5 及普通订单付款后 48 小时内发货。第二问应建议转人工且无引用。「历史 86 道固定题全部符合预期，其中 54 题应该转人工。」 |
+| 02:05–02:30 | 运营[取消已付款订单](../frontend/tests/orders.spec.ts#L141-L180)，核对退回流水、刷新看板及当日趋势 | 「库存从 5 回到 7，订单仍计 1 单，有效 GMV 从 53.80 回到 0.00。重复取消不会再次退库。」 |
+| 02:30–03:00 | 对照运营无入口与管理员审计页，按 `order.cancel`、运营邮箱和当日 UTC 日期查询，展开详情并导出 CSV | 展示[取消记录](api.md#审计筛选与分页)中的操作者、时间、订单 UUID、`paid → canceled` 和退回 2 件。以「数量、金额和责任都能核对」收尾 |
+
+收尾时复制订单 UUID，重置筛选后按关键词查询，可见创建、付款、取消三条[订单事件](schema.md#关键写入点与对账)。若现场 worker 延迟，使用同版本脱敏录屏展示该段并切换到预置的对应状态，明确标注回放。排练全程计时，演示结束复位隔离环境，不通过删除审计行重置。
+
+### 开发顺序与验收清单
+
+- [x] **角色 1 · 设计。** 核对三份文档、表数、事务、权限、构建链和已有验收记录。约定事件字典、读接口、页面、P1 关闭条件、README 与演示分镜。
+- [ ] **用户确认后，角色 2 · 后端。** 先完成[表和迁移](schema.md#审计迁移与回退)，再实现[统一写入](schema.md#统一写入与安全边界)，覆盖登录与账号、商品和审核、worker、RPA、库存订单、知识库等所有[登记动作](schema.md#审计事件字典)。最后交付[两个管理接口](api.md#审计接口与权限)、OpenAPI 和隔离验证结果。同步落实 FastAPI 托管约定，与前端共同复验 P1。
+- [ ] **前端。** 按 OpenAPI 重建客户端与路由树，实现[审计日志页面](api.md#审计日志页面)，落实 Vite 构建路径校验和下载错误处理，完成双角色联调与两种构建验收。
+- [ ] **材料与独立验收。** 复验后补齐 `README.md`、`docs/architecture.png`、`docs/demo-script.md`。从新环境照文档启动，检查相对链接、图片、模拟标识、脱敏截图，按秒表走完演示。把新结果、提交、限制及 P1 证据回填到本清单。
+
+| 待验收项 | 通过条件 |
+| --- | --- |
+| 迁移与不可改写 | 隔离空库和恢复库升级、受控降至 `a71c6d5f6cbe`、再升及恢复对账。保留旧回归，后续适配 [原 head 断言](../backend/tests/test_support_migrations.py#L106-L107) 和带数据的降级演练。验证字段与来源约束、四个查询索引、触发器和实际授权。以独立运行账号实测 API 可追加和查询，worker 仅可追加，两者 UPDATE、DELETE、TRUNCATE 均被拒，删账号或资源后原快照逐字段不变 |
+| 写入与回滚 | 每个登记动作核对操作者、主对象、摘要、详情和来源。注入业务回滚及审计写失败，二者无部分成功。验证登录失败、角色不足、RPA 拒绝在原事务回滚后只留一条安全事件，记录失败时仍拒绝并告警。并发审批、订单幂等重放、重复取消、回执重放及 worker 重试无重复成功事件 |
+| 业务对账 | [示例订单](schema.md#关键写入点与对账)创建、付款、取消对应 3 条订单及 2 条库存事件。另用两种商品下单，任一种库存不足时整单回滚，成功事件为 0。一次领取 N 个影刀任务写 N 条派发，空领取与心跳为 0。验证文档上传、重建分块、删除各按文档记 1 条 |
+| 安全与隐私 | 用合成标记覆盖密码、令牌、密钥、Cookie、嵌套对象、大小写变体、备注、上游错误和查询词。检查原始审计行、日志、JSON、弹窗及 CSV 均无凭据或客服正文。验证 IPv4、IPv6、伪造代理头及无请求来源。OpenAPI 只有两个审计 GET，匿名 401、运营 403，管理员降权后旧令牌立即失权 |
+| 查询与导出 | 固定数据至少 101 行，含相同时间、UTC 日界、空身份、邮箱大小写及字面通配字符。六项单独与组合筛选、空集、末页、日期反序和越界参数按契约返回。固定快照无并发写时按 `created_at DESC, id DESC` 逐行比对全量 CSV 和拼接后的各页 ID，排除本次导出事件。检查 BOM、列序、空值、中文、逗号、双引号、换行和 JSON。用合成单元格验证 `= + - @`、空白、制表符、CR/LF 与 BOM 前缀，检查大文件、生成中途降权、失败及断连清理。降权返回 403，生成或留痕失败返回 503，均无附件 |
+| 页面与回归 | 双角色 Playwright 覆盖菜单、直访、筛选重置、分页、弹窗、下载、错误重试、降权和切号。完成模块 0～10 全量 pytest、前端检查、隔离 Playwright、固定问答复测和[两种静态托管验收](#静态资源-p1-关闭方案)，对比历史基线并列出未跑项 |

@@ -2,7 +2,7 @@
 
 模块 0～5 已在隔离环境验收，模块 1.5 复用主图字段。当前 [SQLModel 模型](../backend/app/models.py) 对应 [Alembic 版本目录](../backend/app/alembic/versions/) 中的 `a71c6d5f6cbe`。模块 6、7 接在 `33d5ee994f09` 之后，已在隔离 PostgreSQL 库验收。接口与角色权限见 [API 设计](api.md)，实施顺序见 [进度清单](progress.md)。
 
-模块 8、9 已完成后端实现和隔离库验证，见[知识文档与分块](#知识文档与分块)、[实时汇总口径](#实时汇总口径)及[迁移与回退](#模块-89-的迁移与回退)。
+模块 8、9 已通过第五轮独立验收，见[知识文档与分块](#知识文档与分块)、[实时汇总口径](#实时汇总口径)及[迁移与回退](#模块-89-的迁移与回退)。[模块 10 · 全局审计日志](#模块-10--全局审计日志)为待确认设计，现有数据库版本不变。
 
 ## 模块 0 · 用户角色
 
@@ -507,3 +507,121 @@ ORDER BY day;
 2. **升级。** 在同一事务依次建 `kb_terms_v1`、`kb_documents`、`kb_chunks`、`support_sessions`、`support_messages` 和所属约束、索引，最后建商品表达式索引 `ix_products_kb_terms`。存量商品由索引自动覆盖，四张新表为空，不写演示文档、对话或指标。核对 `alembic heads`、`upgrade head`、`alembic check` 和函数、索引定义，确认商品版本、状态、库存和原业务数据未变，再启用客服与看板。
 3. **回退。** 仅撤回模块 9 时停用看板入口即可。若后续确需加索引，另接在模块 8 后独立迁移，先仅撤回该版新增索引。退模块 8 前关闭两个模块入口，排空在途问答，停写和 worker。导出文档、块、会话、消息及引用，备份不可恢复或仍有在途请求时中止。`alembic downgrade 4a76912d1202` 先删 `ix_products_kb_terms`，再按 `support_messages → support_sessions → kb_chunks → kb_documents` 移除新表及所属约束和索引，最后删 `kb_terms_v1(text)`，保留模块 0～7 的表和索引。
 4. **恢复核对。** 降级丢失客服数据及相应指标。重新升级只恢复结构，须从一致备份按依赖顺序恢复原 UUID、版本、块、幂等键、会话轮次和历史引用。核对每轮一问一答、引用快照、商品与订单库存对账及看板聚合后再开放服务。
+
+## 模块 10 · 全局审计日志
+
+**设计待确认，尚未迁移。** 以 `c6e0168` 的[模型](../backend/app/models.py)和唯一 head `a71c6d5f6cbe` 为基线。模块 9 只读汇总。模块 10 只拟新增 `audit_logs` 一张表，不改已有业务表，不复制审核记录、任务尝试、库存流水或客服正文。对外只提供[管理员查询与导出](api.md#审计接口与权限)。[实施与验收清单](progress.md#开发顺序与验收清单)列出交付顺序。
+
+| 范围 | 已有表 | 张数 |
+| --- | --- | ---: |
+| 模块 0～1.5 | `user`、`item`、`products` | 3 |
+| 模块 2～3 | `selection_tasks`、`selection_runs`、`selection_candidates`、`selection_candidate_keys`、`comparison_targets`、`comparison_runs`、`price_snapshots` | 7 |
+| 模块 4～5 | `review_queue`、`review_records`、`listing_tasks`、`listing_attempts` | 4 |
+| 模块 6 | `rpa_tokens`、`rpa_request_nonces`、`rpa_tasks`、`rpa_execution_logs`、`rpa_callbacks` | 5 |
+| 模块 7 | `orders`、`order_items`、`order_replays`、`inventory_logs`、`inventory_operations`、`inventory_alerts` | 6 |
+| 模块 8～9 | `kb_documents`、`kb_chunks`、`support_sessions`、`support_messages` | 4 |
+| 迁移元数据 | `alembic_version` | 1 |
+
+验收报告按当前应用 schema 的普通表计数。现有 **29 张应用表 + 1 张版本表 = 30 张**。升级后 **30 张应用表 + 1 张版本表 = 31 张**。升级会推进版本号，原 29 张应用表的结构与数据保持不变。
+
+### 审计表与索引
+
+`AuditLog` 显式映射 `audit_logs`。一行描述一个已发生的动作或安全事件。`?` 表示可空，其他列均为 `NOT NULL`，所有字段都由服务端产生。
+
+| 字段 | PostgreSQL 类型 | 约束与含义 |
+| --- | --- | --- |
+| `id` | `UUID` | 主键，沿用 `uuid.uuid4`。同一时刻按此列稳定排序 |
+| `actor_id` | `UUID?` | 已认证操作者的用户 ID 快照 |
+| `actor_email` | `VARCHAR(255)?` | 事件发生时库中的操作者邮箱，非空时须非空白，不取登录表单输入 |
+| `actor_role` | `VARCHAR(16)?` | 操作时角色，限 `admin`、`operator`。被修改人的新角色记在详情 |
+| `action` | `VARCHAR(64)` | [事件字典](#审计事件字典)中的稳定动作码，如 `order.cancel`，使用小写点分形式 |
+| `resource_type` | `VARCHAR(32)` | 指向主对象类型，如 `order`、`product`，使用小写字母和下划线 |
+| `resource_id` | `UUID?` | 主对象内部 UUID 快照。空值规则见下方事件字典 |
+| `summary` | `VARCHAR(255)` | 1～255 字符的单行中文摘要，由动作模板生成，例如「取消订单，退回 2 件」 |
+| `detail_json` | `JSONB` | 按动作校验的对象，必含 `source`。上限按 PostgreSQL 在 UTF-8 库中输出的 `detail_json::text` 计算，最多 4096 字节 |
+| `ip_address` | `INET?` | 请求来源的单个 IPv4 或 IPv6 主机地址。无可信地址或无 HTTP 请求时为空 |
+| `created_at` | `TIMESTAMPTZ` | 写入时取服务端 UTC，数据库默认 `clock_timestamp()`。表示记录时刻，不承诺跨事务提交顺序 |
+
+- 身份与对象均是**不可变快照**。`actor_id`、`resource_id` 不建外键。改邮箱、降权、删除用户或资源后，原行仍可按当时的邮箱和 UUID 检索，不级联、不置空、不回查现表拼历史。自身改密、改邮箱或自删用操作前的身份。
+- 用命名 `CHECK` 约束校验摘要非空白且不含 CR/LF，动作匹配 `^[a-z_]+[.][a-z_]+$`，并满足 `resource_type = split_part(action, '.', 1)`。按[事件字典](#审计事件字典)约束 `resource_id` 的空值。登录成功还要求 `actor_id IS NOT NULL AND resource_id = actor_id`。服务层只接受已登记的动作。
+- 详情须满足 `jsonb_typeof(detail_json) = 'object'`、`octet_length(detail_json::text) <= 4096` 及 `detail_json->>'source' IS NOT NULL`。显式检查空值，避免 PostgreSQL 将结果为 UNKNOWN 的检查视为通过。来源只允许下表五种。
+
+| `detail_json.source` | 身份与使用场景 |
+| --- | --- |
+| `user` | 已认证用户，三项 `actor_*` 必须全部非空，邮箱非空白，角色限 `admin / operator`。含成功登录、用户提交任务、已登录越权 |
+| `anonymous` | 未建立用户身份。含未认证请求、找回密码、凭重置链接改密和仅开发环境开放的建号 |
+| `worker` | 定时入队、异步执行、模拟影刀、超时回收 |
+| `rpa_client` | 已完成独立身份验证的影刀客户端实际领单、提交回执 |
+| `system` | 空库首次引导建号。重复初始化未建号时不记 |
+
+其余四种来源的三项 `actor_*` 必须全部为空。异步执行时不沿用提交人的身份。管理员可按任务 UUID 回查提交和执行事件。IP 只取可信代理配置解析出的单个请求对端，直连使用实际对端，忽略外部自报的转发链。数据库只接受 IPv4 的 /32 或 IPv6 的 /128，禁止存端口、网段和原始请求头。`worker` 和 `system` 的 IP 必为空。
+
+主键外建四个 B-tree 索引，与[查询条件](api.md#审计筛选与分页)共享表达式。日期直接约束原列。
+
+| 索引 | 键与谓词 | 适用请求 |
+| --- | --- | --- |
+| `ix_audit_logs_created` | `(created_at DESC, id DESC)` | 无条件翻页、日期范围 |
+| `ix_audit_logs_action` | `(action, created_at DESC, id DESC)` | 追查特定动作 |
+| `ix_audit_logs_resource` | `(resource_type, created_at DESC, id DESC)` | 查看一类资源的变更 |
+| `ix_audit_logs_actor_email` | `(lower(actor_email), created_at DESC, id DESC) WHERE actor_email IS NOT NULL` | 按历史邮箱查操作者 |
+
+首版不为 JSON 或摘要增加索引。关键词是字面子串，普通 B-tree 无法加速前置通配符。先用代表性数据验证组合筛选和宽日期范围导出的执行计划。
+
+### 审计事件字典
+
+下表覆盖 18 类主对象、61 个动作。每个动作有独立的详情白名单，`source` 为公共必填项。动作码中点号前的部分即 `resource_type`。表内所称版本、状态、数量、原因码等都来自服务端已校验的值。`resource_type=auth` 时仅 `auth.login_success` 的 `resource_id` 指向本人，其他认证及拒绝事件一律为 `null`。`audit_log.export` 同样留空。其余事件必须有主对象 UUID。
+
+| 业务与主对象 `resource_type` | `action` | 写入点与可记录的详情 |
+| --- | --- | --- |
+| 登录与安全 `auth` | `auth.login_success`、`auth.login_failure`、`auth.access_denied`、`auth.recovery_request`、`auth.reset_failure` | 登录成功指向本人。密码错误、账号不可用、无效身份、权限不足、找回申请和重置失败均不保存提交的账号或凭据。失败与拒绝按下表使用固定码。已登录越权者保留真实身份 |
+| 账号 `user` | `user.create`、`user.update`、`user.role_change`、`user.active_change`、`user.password_change`、`user.password_reset`、`user.delete` | 主 ID 始终为目标用户。覆盖引导、开发专用建号、自助与管理操作。开发专用建号用 `anonymous`，不伪造管理员身份。角色、启停记录变更前后值，资料只记变更字段名。改密、重置仅记动作。一次 PATCH 改多类属性各记一次，资料事件排除已单列的变更 |
+| 重置邮件预览 `user` | `user.recovery_preview` | [管理员生成重置邮件预览](../backend/app/api/routes/login.py#L101)后、返回 HTML 前提交。仅关联目标用户 UUID，详情仅含来源。禁止记录地址、链接和正文 |
+| 个人条目 `item`、主图 `product_image` | `item.create`、`item.update`、`item.delete`、`product_image.generate` | 条目 ID 或成功保存的图片 UUID，生图不等于已修改商品 |
+| 选品配置 `selection_task`、执行 `selection_run` | `selection_task.create`、`selection_task.update`、`selection_run.enqueue`、`selection_run.finish` | 启停、手动或定时入队、实际终态。仅任务 ID、触发方式、状态和计数 |
+| 竞品 `comparison_target`、批次 `comparison_run` | `comparison_target.create`、`comparison_target.update`、`comparison_run.enqueue`、`comparison_run.finish` | 绑定与启停、刷新和最终结果。仅商品 ID、启用标记、终态和计数 |
+| 商品 `product` | `product.create`、`product.import`、`product.update`、`product.delete` | 手工新建与候选首导二选一。首导记新商品 ID 和关联候选 ID。更新只记字段名、版本及复审状态变化。删除前取 ID |
+| 审核与上下架 `product` | `product.submit_review`、`product.approve`、`product.reject`、`product.list`、`product.delist` | 显式重提、审核决定、实际上下架。状态前后值、版本、审核记录或上架任务 ID。自动入队随创建或编辑记录，自动上架仅在 worker 成功修改商品时记 `product.list` |
+| 上架任务 `listing_task` | `listing_task.enqueue`、`listing_task.retry`、`listing_task.finish` | 每件任务独立记录商品 ID、尝试序号、终态、结果未确认标记和受控错误码。成功时任务与商品各一条 |
+| RPA 凭据 `rpa_token`、鉴权 `auth` | `rpa_token.create`、`rpa_token.rotate`、`rpa_token.revoke`、`auth.rpa_denied` | 生命周期仅关联 `rpa_tokens.id` 内部 UUID，轮换记新行及原行 UUID。验签、时窗、作用域或防重放拒绝仅记固定分类，未验证身份留空 |
+| 影刀任务 `rpa_task` | `rpa_task.enqueue`、`rpa_task.dispatch`、`rpa_task.start`、`rpa_task.finish`、`rpa_task.retry` | 提交仅入队。统一领取服务 `claim` 真正派发才逐项记 `dispatch`。首次运行、终态含失租或缺配置、重试按尝试序号记录。可记场景、执行器类型、状态和错误码。空拉取、心跳、重复回执不记，模拟填表不改变商品上架状态 |
+| 库存 `inventory`、告警 `inventory_alert` | `inventory.inbound`、`inventory.adjust`、`inventory.threshold_change`、`inventory.order_debit`、`inventory.order_return`、`inventory_alert.acknowledge` | 库存取商品 ID，告警取告警 ID。入库、盘点调整、下单扣减和取消退回按商品关联流水 UUID、前后量、差额及可选订单 ID。阈值只记新旧值，确认只记首次 |
+| 订单 `order` | `order.create`、`order.status_change`、`order.cancel` | 每次操作每单一条主事件。用 `order_source` 区分 `manual / external_sync`，另记状态变化、`total_quantity` 和 `version`。扣减或退回按商品另记库存事件 |
+| 知识文档 `kb_document` | `kb_document.upload`、`kb_document.update`、`kb_document.delete` | 上传对应现有 `POST /support/documents` 的 JSON 建文。版本、类型和分块数随事务冻结，重分块不逐块记，删除前取快照 |
+| 本人客服 `support_session` | `support_session.create`、`support_session.ask` | 创建及首轮或后续问答实际提交，仅轮次和 `answered / handoff`，禁止会话标题、问答原文与引用 |
+| 审计集合 `audit_log` | `audit_log.export` | 记录管理员已生成 CSV 的行数，主 ID 为空。排除本次导出自身。列表、弹窗及审计写入本身不触发新事件 |
+
+### 关键写入点与对账
+
+业务变更在首次生效时记录，安全事件按请求记录。下表规定关键动作的详情字段，均另含 `source`。可选字段无值时省略。客户端展示使用这些键，禁止由接口和 worker 分别定义同一字段的含义。
+
+| 入口与动作 | 详情约定与判定 |
+| --- | --- |
+| [登录](../backend/app/api/routes/login.py)与[鉴权](../backend/app/api/deps.py) | 成功登录、找回申请仅记来源。登录失败统一 `reason_code=LOGIN_REJECTED`，重置失败为 `RESET_REJECTED`。访问拒绝取 `MISSING_AUTH / INVALID_AUTH / INACTIVE / FORBIDDEN` 之一，另可记服务端预定义的 `operation`。影刀认证拒绝用 `auth.rpa_denied` 和 `RPA_AUTH_REJECTED`，不区分密钥、签名等内部失败原因 |
+| [管理他人账号](../backend/app/api/routes/users.py) | 身份为发起管理员。对同一目标改角色及启停时分别写 `from_role / to_role`、`from_active / to_active`。资料变更用 `changed_fields`，仅允许 `email / full_name` 字段名 |
+| [审核](../backend/app/api/routes/reviews.py)与[上架](../backend/app/listing_worker.py) | 商品事件用 `from_status / to_status / version`，版本为变更后值。审批附 `review_id`，自动上架附 `listing_task_id`。审核意见、平台回执不入审计 |
+| [派发和回执](../backend/app/rpa.py#L409) | 每次 `queued → dispatched` 写 `rpa_task.dispatch`，含 `attempt_no / provider / scenario / from_status / to_status`。一次领取 N 件产生 N 条。真实拉取用 `rpa_client`，模拟领取用 `worker`。仅首次 `dispatched → running` 记开始。终态失败仅可追加服务端映射的 `error_code` |
+| [订单](../backend/app/orders.py)与[库存](../backend/app/inventory.py#L187) | 订单使用 `order_source / to_status / total_quantity / version`，非创建再含 `from_status`。数量为明细数量之和。库存事件用 `inventory_log_id / quantity_before / delta / quantity_after`，扣减和退回再含 `order_id`。以实际流水的 `product_ref` 为主对象，用数据库返回的余额计算，满足 `quantity_before + delta = quantity_after` |
+| [知识文档](../backend/app/knowledge.py) | `kind / version / chunk_count`。建文和修改在索引完成后取值，删除在锁定版本后、级联删除分块前取值。未改动的 PATCH 不记 |
+
+例如[演示订单](progress.md#三分钟面试演示脚本规划)包含一种商品、两件。创建时同事务追加 `order.create` 和 `inventory.order_debit`（7 → 5），付款追加 `order.status_change`，首次取消追加 `order.cancel` 和 `inventory.order_return`（5 → 7）。重复取消追加 0 条。按订单 UUID 在关键词中可查到 3 条以订单为主对象的记录，另 2 条库存记录以商品 UUID 为主对象，详情中的 `order_id` 与之对应。
+
+### 统一写入与安全边界
+
+1. **只从可信上下文取值。** API 在鉴权后、任何更新或关闭会话前取得不可变的操作者快照。仅通过 `Depends` 校验权限的入口也须取得实际用户，例如商品删除、订单推进、阈值设置和凭据撤销。worker、影刀与引导流程显式构造来源。重置密码成功仅将已核验的目标用户记为主对象。未认证的登录失败与找回请求用空对象 ID，保持现有防枚举响应。
+2. **单一内部入口。** 拟在后端集中提供一个内部函数 `append_audit(session, context, action, resource_id, facts)`。按动作字典推导资源类型、渲染摘要并构造强类型详情。由调用者提供 session，执行无 `RETURNING` 的追加语句，不自行提交或回滚，不接受客户端审计对象。普通 HTTP 访问日志无法覆盖 worker、事务回滚或业务重放，不能用响应状态码推断成功。
+3. **成功事件与业务同事务。** 先锁定并复核资源，取得变更前快照，执行业务并 `flush` 取得主键，写审计，最后由业务边界统一提交。检查 [crud.py](../backend/app/crud.py) 建号、修改用户、创建个人条目和登录时更新密码哈希的内部提交，以及商品 `_save_product` 和路由中的直接提交，将提前提交移到事务外层。库存和订单在 `inventory.transact` 的重试闭包内追加，客服在 `support.ask` 最终写问答的短事务内追加。事务内任一步失败均回滚，审计失败返回脱敏 503。提交成功后才返回登录令牌或发送建号邮件。邮件投递失败不撤销已提交的账号与审计。
+4. **按实际状态迁移去重。** 复用原有行锁、版本检查、条件更新、幂等记录和尝试序号。只在首次生效分支写事件。无变化保存、零差额盘点、外部单别名、重复取消、重复回调或问答重放均不重记。事务整体重试时上次审计随之回滚。没有按「人 + 动作 + 对象」永久去重的唯一约束，合法的多次调整应逐次留痕。
+5. **异步与外部副作用。** 选品、比价、自动上架记入队、显式重试（如有）及终态，普通 worker 领取沿用各模块执行记录。影刀额外记录派发及首次开始。每次状态变化与对应审计在同一事务提交。平台调用、模型等待、文件传输期间不持有数据库锁。写回失败只在回滚后实际保存失败终态的事务中记失败，沿用[上架未确认结果处理](#上架并发与恢复)。影刀已提交的 nonce 不随业务回滚撤销。生图先保存文件再用独立短事务记成功，审计失败不返回地址，清理本次孤立文件并告警。找回密码的公开请求统一在发信前记录 `auth.recovery_request`，不论账号是否存在均走相同审计路径，仅表示收到申请。CSV 生成与交付见[导出契约](api.md#审计日志导出)。
+6. **拒绝事件独立持久化。** 在鉴权依赖和业务拒绝处标记动作、原因及可信身份，每次请求在统一异常出口最多写一条拒绝事件。覆盖端点执行前的缺令牌、无效身份、已登录越权、登录或重置失败、影刀验签拒绝。登录失败、重置失败、影刀拒绝各走专属动作，不再叠加 `auth.access_denied`。先结束或回滚原事务，再用绑定同一数据库的新 session 短事务追加，避免撤销日志或意外提交业务。写入失败仍拒绝请求，保持原错误语义，仅发出不含原始参数的错误计数和告警，禁止递归审计。普通参数校验失败和资源冲突不记成功事件。健康检查、常规轮询和诊断邮件不在业务动作范围内。
+
+**凭据红线。** `summary` 与 `detail_json` 严禁写入密码、密码哈希、重置链接、JWT、任何 Token、API Key、Cookie、Authorization、签名、nonce 或其他凭据及其摘要。禁止序列化请求或响应、模型整行、路径和查询串、环境变量、自由文本、备注、提示词、上游错误和堆栈。不得把搜索词或导出筛选值写回审计。邮箱和 IP 仅存专列，按受限数据保护。
+
+- 每个动作只允许规定的字段和类型，固定枚举、内部 UUID、受限整数、布尔值及受控字段名列表。状态变化统一用 `from_status / to_status`，数量用 `quantity_before / delta / quantity_after`，角色用 `from_role / to_role`。递归校验嵌套键和值，拒绝未声明字段、控制字符、越界值及异常结构。模板不拼接用户输入。无法安全构造时按审计写失败处理，禁止回退到原文。读取、弹窗和导出使用同一安全投影。
+- **只追加。** 无外部写入、修改、删除或清空接口。迁移安装语句级 `BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_logs FOR EACH STATEMENT` 触发器，一律抛错，无外键置空例外。独立迁移账号持有对象。生产运行账号须非表主、非超级用户，API 对本表仅需 `INSERT / SELECT`，worker 仅需 `INSERT`。worker 显式提供 UUID 和 UTC 时间，使用不含 `RETURNING` 的插入，不回读审计行。运行账号不得获得 DDL、禁用触发器或清空权限。当前 Compose 共用 `postgres`，生产需另行分离并实测授权，不能宣称可抵御超级用户篡改。备份、恢复副本和导出文件同样限制访问。
+
+### 审计迁移与回退
+
+- **升级。** 确认后仅在 `a71c6d5f6cbe` 后追加一个 revision，`down_revision = "a71c6d5f6cbe"`，由实施时生成新 ID。停写、停 worker，核对备份可恢复。在同一迁移事务建空表、检查约束、四个查询索引、拒绝变更函数及触发器。无历史回填，已有 29 张应用表逐表对账。迁移完成后再启用新版 API 和 worker，空库初始管理员的创建属于首个系统事件。
+- **验证。** 在空库和含合成数据的恢复库检查 `alembic heads`、`upgrade head`、`current`、`check` 和 30 → 31 计数。另查触发器及权限并执行反向写入测试，`alembic check` 无法代替该检查。用相同时间的多行及有选择性的筛选执行 `EXPLAIN (ANALYZE, BUFFERS)`。
+- **兼容迁移回归。** [原客服迁移用例](../backend/tests/test_support_migrations.py#L33-L115)在模块 7 版本调用当前建号、上架、RPA、库存和订单逻辑准备数据。后续实施时用对应旧版本的隔离夹具预置，将旧迁移的断言限定在其版本区间，新迁移单独验证唯一 head。运行中的新版服务遇到缺表须阻断写入并提示迁移，禁止探测缺表后跳过审计。
+- **回退。** 优先回退应用并保留只追加表，旧版未接入审计期间保持停写。确需退库时封停写入和导出，备份全库及审计原始快照，验证恢复后的行数、主键集合、时间范围与逐行内容。未完成归档核验或仍有写入时阻断降级。仅由迁移账号经显式归档确认后降至 `a71c6d5f6cbe`，依次移除本表触发器、函数、索引和表。再升级只恢复空结构，须按原 UUID 和时间从受控备份追加恢复并核对，再开放流量。防公式处理后的 CSV 不用于恢复。
