@@ -1,6 +1,6 @@
 # 接口、菜单与权限
 
-模块 0～3 已在隔离环境验收。[模块 4](#模块-4--人工审核闭环)和[模块 5](#模块-5--自动上架与失败重试)为待实施契约。商品操作切换前后的差异见[商品状态流转](#商品状态流转)。字段与约束见 [数据模型](schema.md)，验证步骤见 [进度清单](progress.md)。业务接口统一使用 `settings.API_V1_STR`，默认前缀为 `/api/v1`，下表省略此前缀。
+模块 0～5 已在隔离环境验收，模块 6、7 为待实施契约。商品操作切换前后的差异见[商品状态流转](#商品状态流转)。字段与约束见 [数据模型](schema.md)，验证步骤见 [进度清单](progress.md)。业务接口统一使用 `settings.API_V1_STR`，默认前缀为 `/api/v1`，下表省略此前缀。
 
 ## 模板现状
 
@@ -55,8 +55,11 @@
 | Dashboard `/`、Items `/items` | 可见、可访问 | 可见、可访问，条目仅本人 |
 | Admin `/admin` | 可见，管理账号与角色 | 隐藏，直接访问重定向至 `/` |
 | 商品库 `/products`（模块 1 新增） | 查看、录入、编辑、审核、上下架、删除 | 查看、录入、编辑、上下架，隐藏审核和删除 |
-| 人工审核 `/reviews`（模块 4 计划） | 查看队列、预警与历史，决定通过或驳回 | 查看队列、预警与历史，从商品库修改并重提，隐藏决策按钮 |
-| 自动上架 `/listing`（模块 5 计划） | 查看任务和日志、发起上架、重试 | 查看任务和日志、发起上架、重试 |
+| 人工审核 `/reviews`（模块 4） | 查看队列、预警与历史，决定通过或驳回 | 查看队列、预警与历史，从商品库修改并重提，隐藏决策按钮 |
+| 自动上架 `/listing`（模块 5） | 查看任务和日志、发起上架、重试 | 查看任务和日志、发起上架、重试 |
+| RPA 自动化 `/rpa`（模块 6 计划） | 创建、查看、重试任务，下载报表，管理 RPA Token | 创建、查看、重试任务，下载报表；不能管理 Token |
+| 库存 `/inventory`（模块 7 计划） | 查看库存、流水和告警，入库、盘点、设置阈值、确认告警 | 查看库存、流水和告警，入库、盘点、确认告警；不能设置阈值 |
+| 订单 `/orders`（模块 7 计划） | 创建、查看、推进、取消订单 | 创建、查看、推进、取消订单 |
 | User Settings `/settings` | 个人资料、改密，隐藏自删 | 个人资料、改密、自删 |
 | 退出、外观设置 | 可用 | 可用 |
 | 注册 `/signup` | 无入口、无表单 | 无入口、无表单 |
@@ -723,3 +726,223 @@ worker 按任务冻结的 `(provider, platform)` 选择实现。内部 `publish(
 | --- | --- |
 | `PLATFORM_REJECTED`、`ADAPTER_UNAVAILABLE`、`PRODUCT_CHANGED` | 分别为平台明确拒绝、发布前配置不可用、发出前商品版本或状态已变。仅确认未发布且无未决结果时可用，`outcome_unknown=false`。重试仍须满足原审批版本等条件。 |
 | `PLATFORM_TIMEOUT`、`WORKER_TIMEOUT`、`RESULT_UNKNOWN` | 分别为平台调用超时、worker 超时、无法确认结果或安全写回。`outcome_unknown=true`，页面提示「重试将先核对平台结果」。禁止另建任务、手动上架、编辑或删除。查单失败仍保持待确认，详见[恢复规则](schema.md#上架并发与恢复)。 |
+
+## 模块 6 · 影刀 RPA 自动化对接
+
+RPA 管理接口仍使用用户 Bearer JWT，并按下表检查 `admin` 或 `operator`。影刀客户端接口使用独立的 RPA Token 和 HMAC 签名，不能使用登录 JWT，也不能用客户端提交的角色字段获得管理权限。异步创建和重试返回 202，任务完成后通过任务查询取得终态。
+
+### RPA 接口与权限矩阵
+
+| 方法与路径 | 输入与成功响应 | admin | operator |
+| --- | --- | --- | --- |
+| `POST /rpa/tokens` | Token 作用域和过期时间 → 201，仅返回一次明文 Token | 创建、轮换、查看元数据 | 禁止 |
+| `DELETE /rpa/tokens/{token_id}` | 撤销 Token → 204 | 允许 | 禁止 |
+| `POST /rpa/tasks` | `listing_form` 或 `report_export` 载荷 → 202，任务摘要 | 允许 | 允许 |
+| `GET /rpa/tasks` | 按场景、provider、status、时间分页 → `{data,count}` | 查看 | 查看 |
+| `GET /rpa/tasks/{task_id}` | 任务、当前尝试、结果和错误 → 200 | 查看 | 查看 |
+| `GET /rpa/tasks/{task_id}/logs` | 所有尝试，按序号倒序 → `{data,count}` | 查看 | 查看 |
+| `POST /rpa/tasks/{task_id}/retry` | `failed_attempt_no` → 202，新尝试入队 | 允许 | 允许 |
+| `GET /rpa/tasks/{task_id}/download` | 成功报表的文件流，`Content-Disposition` 由服务端生成 | 下载 | 下载 |
+| `POST /rpa/client/tasks/pull` | RPA Token、签名、`limit`、`executor_id` → 200，已派发任务 | 不适用，需 RPA Token | 不适用，需 RPA Token |
+| `POST /rpa/client/tasks/{task_id}/callback` | RPA Token、签名、回执 → 200，当前任务摘要 | 不适用，需 RPA Token | 不适用，需 RPA Token |
+
+列表与详情中的 `error_detail` 只返回脱敏原因。下载接口只接受任务 ID，服务端从 `export_file_path` 拼接并规范化 `RPA_EXPORT_ROOT` 下的路径，不接受文件路径、URL 或文件名参数。匿名访问管理接口返回 401，角色不足返回 403，状态或尝试冲突返回 409，非法载荷返回 422。
+
+### 标准化任务载荷与创建示例
+
+`listing_form` 载荷冻结商品版本和无 API 后台需要的标准字段。创建时服务端按商品 UUID 升序锁定商品，要求每件商品仍为 `approved` 且 `product_version` 等于当前 `products.version`，随后才把标准字段写入冻结载荷，不能绕过模块 4 的审核状态机。`products` 中每项包含 `product_id`、`product_version`、`name`、`category`、`image_url`、`sale_price`，还可包含目标平台要求的非敏感扩展字段。成本、登录凭证和用户 JWT 永远不进入载荷。
+
+```http
+POST /api/v1/rpa/tasks
+Authorization: Bearer <user-jwt>
+Idempotency-Key: 9a000000-0000-4000-8000-000000000001
+Content-Type: application/json
+
+{"scenario":"listing_form","provider":"mock","payload":
+ {"schema_version":1,"platform":"jd","products":[
+  {"product_id":"44444444-4444-4444-8444-444444444444","product_version":5,
+   "name":"保温杯","category":"杯具","image_url":"https://img.example.invalid/cup.webp","sale_price":"29.90"}]}}
+```
+
+```json
+{"id":"9b000000-0000-4000-8000-000000000001","scenario":"listing_form",
+ "provider":"mock","status":"queued","attempt_no":1,"max_retries":2,
+ "created_at":"2026-12-20T08:40:00Z"}
+```
+
+`report_export` 只接受服务端支持的 `report_type`、过滤器和 `format`。首版格式为 `csv` 或 `xlsx`，日期过滤器使用 UTC 的 `YYYY-MM-DD`，导出读取任务创建时冻结的筛选条件，不接受任意 SQL、模板路径或输出路径。
+
+```json
+{"scenario":"report_export","provider":"mock","payload":
+ {"report_type":"sales","format":"csv",
+  "filters":{"from":"2026-12-01","to":"2026-12-20"}}}
+```
+
+### 影刀拉取、回执和重试示例
+
+客户端每个请求都带 `Authorization: Bearer <RPA_TOKEN>`、`X-RPA-Timestamp`、`X-RPA-Nonce` 和 `X-RPA-Signature`。签名原文为 `METHOD + "\n" + PATH + "\n" + timestamp + "\n" + nonce + "\n" + SHA256(raw_body)`，使用 RPA Token 作为 HMAC-SHA256 密钥。服务端先用请求中的原始 Token 计算 `token_hash` 查行，再仅在内存中用该原始 Token 验签，数据库仍只保存哈希且不记录 Token。服务端只接受时间窗内且 nonce 未使用过的签名，校验成功后才写入 nonce。Token 还必须通过作用域、启用状态和过期时间检查。任何登录 JWT、过期签名、重复 nonce 或签名不匹配均返回 401，重复同内容的 `callback_id` 返回原 200，换内容返回 409。
+
+影刀拉取任务：
+
+```http
+POST /api/v1/rpa/client/tasks/pull
+Authorization: Bearer <rpa-token>
+X-RPA-Timestamp: 1797756000
+X-RPA-Nonce: 8d000000-0000-4000-8000-000000000001
+X-RPA-Signature: <hmac-sha256>
+Content-Type: application/json
+
+{"limit":10,"executor_id":"yingdao-local-01"}
+```
+
+服务端只从 `provider=yingdao` 的队列中事务性锁定 `queued` 任务并返回，任务已经变为 `dispatched`，每项包含 `task_id`、`attempt_no`、`scenario`、`payload`、`lease_until` 和回调地址。重复拉取不会重复领取同一任务，租约过期先记录 `failed/RPA_LEASE_TIMEOUT`，不能直接把旧任务重新置回队列。
+
+影刀先回报运行中，再回报终态。`started_at`、`finished_at`、`duration_ms` 由服务端校验并以服务端时间为准。
+
+```json
+{"callback_id":"8e000000-0000-4000-8000-000000000001","attempt_no":1,
+ "status":"running","executor_id":"yingdao-local-01"}
+```
+
+```json
+{"callback_id":"8f000000-0000-4000-8000-000000000001","attempt_no":1,
+ "status":"succeeded","result":{"submitted_count":1},
+ "duration_ms":4200}
+```
+
+报表成功回执还包含 `export_file_path`，例如 `rpa/2026/12/20/9b000000.csv`，响应中的下载地址由服务端生成。失败回执示例为 `{"status":"failed","error_code":"RPA_FORM_VALIDATION_FAILED","error_detail":"字段校验失败"}`。服务端只接受当前尝试和合法状态，旧尝试、已结束任务和迟到回调不覆盖结果。
+
+失败任务可由任一业务角色调用：
+
+```http
+POST /api/v1/rpa/tasks/9b000000-0000-4000-8000-000000000001/retry
+Authorization: Bearer <user-jwt>
+Content-Type: application/json
+
+{"failed_attempt_no":1}
+```
+
+返回 `202` 和 `{"task_id":"...","attempt_no":2,"status":"queued"}`。只能重试当前失败序号，已达到首轮加 `max_retries` 的尝试总数、任务仍在运行、已经成功或有活动租约时返回 409。重试沿用原场景、provider 和冻结载荷，新增执行日志，不修改历史日志。
+
+`RPA_EXECUTOR=mock` 时，模拟执行器无需联网或真实影刀，使用固定的 CSV/XLSX 样本和固定 listing 回执。测试可以按任务注入失败、延迟、回调重放和租约超时。切换到 `yingdao` 后若缺少客户端配置，任务明确失败并保留原因，不自动降级为 mock。
+
+## 模块 7 · 订单与库存管理
+
+模块 7 的库存和订单写接口要求用户 JWT。两种角色均可执行日常运营操作，管理员额外负责低库存阈值设置，RPA Token 仍按模块 6 的权限管理。所有库存数量、订单金额、流水前后值和状态时间均由服务端计算，客户端提交这些字段会返回 422。订单只允许 `listed` 商品，订单没有删除接口，商品只要存在任何订单明细历史就返回 409 拒绝物理删除。
+
+### 库存接口与权限矩阵
+
+| 方法与路径 | 输入与成功响应 | admin | operator |
+| --- | --- | --- | --- |
+| `GET /inventory/stocks` | 按商品、`low_stock=true`、分页查询 → `{data,count}` | 查看 | 查看 |
+| `GET /inventory/stocks/{product_id}` | 当前库存、阈值、低库存标记和活动告警 → 200 | 查看 | 查看 |
+| `GET /inventory/logs` | 按商品、订单、流水类型、时间分页 → `{data,count}` | 查看 | 查看 |
+| `POST /inventory/stocks/{product_id}/inbound` | `Idempotency-Key` + `{quantity,note?}` → 200，库存和流水 | 入库 | 入库 |
+| `POST /inventory/stocks/{product_id}/count` | `Idempotency-Key` + `{counted_stock,note?}` → 200，库存和流水 | 盘点调整 | 盘点调整 |
+| `PATCH /inventory/stocks/{product_id}/threshold` | `{threshold}` → 200，库存和告警状态 | 设置 | 禁止，403 |
+| `GET /inventory/alerts` | 按 `status`、商品、时间分页 → `{data,count}` | 查看 | 查看 |
+| `POST /inventory/alerts/{alert_id}/acknowledge` | 无请求体 → 200，已确认告警 | 确认 | 确认 |
+
+入库数量为正整数，盘点值为非负整数。相同幂等键和相同参数重放返回首次结果，不重复写流水。盘点值等于当前库存时返回 200 但不制造零变动流水。库存低于阈值的边界使用严格的 `<`，阈值为 0 时不产生告警；库存恢复到阈值或以上时自动解决活动告警，下一次跌破再生成新事件。
+
+入库示例：
+
+```http
+POST /api/v1/inventory/stocks/44444444-4444-4444-8444-444444444444/inbound
+Authorization: Bearer <user-jwt>
+Idempotency-Key: 7a000000-0000-4000-8000-000000000001
+Content-Type: application/json
+
+{"quantity":50,"note":"供应商到货"}
+```
+
+```json
+{"product_id":"44444444-4444-4444-8444-444444444444",
+ "available_stock":50,"low_stock_threshold":10,"low_stock":false,
+ "inventory_log":{"kind":"inbound","delta":50,"quantity_before":0,"quantity_after":50},
+ "alert":null}
+```
+
+管理员设置阈值使用独立接口，库存字段和告警字段仍由服务端计算：
+
+```http
+PATCH /api/v1/inventory/stocks/44444444-4444-4444-8444-444444444444/threshold
+Authorization: Bearer <admin-jwt>
+Content-Type: application/json
+
+{"threshold":60}
+```
+
+```json
+{"product_id":"44444444-4444-4444-8444-444444444444",
+ "available_stock":50,"low_stock_threshold":60,"low_stock":true,
+ "alert":{"status":"open","stock_at_trigger":50,"threshold":60}}
+```
+
+### 订单接口与权限矩阵
+
+| 方法与路径 | 输入与成功响应 | admin | operator |
+| --- | --- | --- | --- |
+| `POST /orders` | `Idempotency-Key` + 来源和商品数量 → 201，冻结明细和扣减流水 | 创建 | 创建 |
+| `GET /orders` | 按状态、来源、时间分页 → `{data,count}` | 查看 | 查看 |
+| `GET /orders/{order_id}` | 订单、明细、库存流水摘要 → 200 | 查看 | 查看 |
+| `PATCH /orders/{order_id}/status` | `{status,expected_status?}` → 200 | 推进合法状态 | 推进合法状态 |
+| `POST /orders/{order_id}/cancel` | 可重复调用 → 200，订单和回滚结果 | 取消 | 取消 |
+
+创建请求只提交 `source`、可选 `external_order_id` 和 `items:[{product_id,quantity}]`。`source=manual` 时外部单号为空，`source=external_sync` 时必须提供外部单号，`(source, external_order_id)` 唯一防止模拟外部同步重复扣库存。请求可以带多个商品，但同一商品 ID 应在客户端合并，服务端发现重复 ID 返回 422。`Idempotency-Key` 换参数、换用户或换外部单号返回 409，完全相同的重放返回原订单。
+
+```http
+POST /api/v1/orders
+Authorization: Bearer <user-jwt>
+Idempotency-Key: 6a000000-0000-4000-8000-000000000001
+Content-Type: application/json
+
+{"source":"manual","items":[
+ {"product_id":"44444444-4444-4444-8444-444444444444","quantity":2}]}
+```
+
+服务端从商品行读取当前售价和名称，原子扣减库存并返回冻结快照，金额以十进制字符串表示：
+
+```json
+{"id":"6b000000-0000-4000-8000-000000000001","order_no":"SO202612200001",
+ "source":"manual","status":"pending","total_amount":"59.80","version":1,
+ "items":[{"product_id":"44444444-4444-4444-8444-444444444444",
+   "product_name":"保温杯","unit_price":"29.90","quantity":2,"line_total":"59.80"}],
+ "inventory_logs":[{"kind":"order_created","delta":-2,
+   "quantity_before":50,"quantity_after":48}],
+ "created_at":"2026-12-20T08:50:00Z"}
+```
+
+状态接口只允许 `pending → paid → shipped → completed`。取消使用专用接口，只允许 `pending` 或 `paid`，`shipped`、`completed` 和跳步状态返回 409。可传 `expected_status` 或读取 `version` 做乐观并发检查，过期版本返回 409。取消成功会按原数量逐商品回滚库存并写 `order_canceled` 流水；并发或重复取消只返回首个取消结果，不会重复加库存。库存不足、商品不是 `listed`、商品不存在或任一商品扣减失败均返回 409/404，整笔事务不留下部分订单或扣减。
+
+```http
+PATCH /api/v1/orders/6b000000-0000-4000-8000-000000000001/status
+Authorization: Bearer <user-jwt>
+Content-Type: application/json
+
+{"status":"paid","expected_version":1}
+```
+
+```json
+{"id":"6b000000-0000-4000-8000-000000000001","status":"paid",
+ "version":2,"paid_at":"2026-12-20T08:55:00Z"}
+```
+
+```http
+POST /api/v1/orders/6b000000-0000-4000-8000-000000000001/cancel
+Authorization: Bearer <user-jwt>
+```
+
+```json
+{"id":"6b000000-0000-4000-8000-000000000001","status":"canceled",
+ "version":3,"canceled_at":"2026-12-20T08:56:00Z",
+ "inventory_logs":[{"kind":"order_canceled","delta":2,
+   "quantity_before":48,"quantity_after":50}]}
+```
+
+模拟外部同步仍使用相同的订单创建契约，`source=external_sync` 配合固定样本和 `external_order_id`，不访问真实平台。外部同步重试命中唯一键时返回原订单，缺货或校验失败按普通 409/422 处理，不另建库存扣减逻辑。所有订单、流水和告警查询遵循统一的 401、403、404、409、422 错误语义。
+
+```json
+{"source":"external_sync","external_order_id":"mock-20261220-0007",
+ "items":[{"product_id":"44444444-4444-4444-8444-444444444444","quantity":1}]}
+```

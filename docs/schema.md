@@ -1,6 +1,6 @@
 # 数据模型与迁移方案
 
-模块 0～3 已在隔离环境验收，模块 1.5 复用主图字段。当前 [SQLModel 模型](../backend/app/models.py) 对应 [Alembic 版本目录](../backend/app/alembic/versions/) 中的 `b268672fd01a`。下文保留各阶段的设计基线。[模块 4](#模块-4--人工审核闭环)和[模块 5](#模块-5--自动上架与失败重试)尚未实施，拟按[迁移与回退方案](#模块-45-的迁移与回退)顺序交付。接口与角色权限见 [API 设计](api.md)，实施顺序见 [进度清单](progress.md)。
+模块 0～5 已在隔离环境验收，模块 1.5 复用主图字段。当前 [SQLModel 模型](../backend/app/models.py) 对应 [Alembic 版本目录](../backend/app/alembic/versions/) 中的 `33d5ee994f09`。下文保留各阶段的数据基线，并把模块 6、7 作为接在该版本之后的设计契约。接口与角色权限见 [API 设计](api.md)，实施顺序见 [进度清单](progress.md)。
 
 ## 模块 0 · 用户角色
 
@@ -242,7 +242,7 @@
 
 ### 模块 4、5 的迁移与回退
 
-计划版本链为 `b268672fd01a → 审核 revision → 上架 revision`。新 ID 在实施时生成，审核的 `down_revision = "b268672fd01a"`，上架的 `down_revision` 为审核 revision 的实际 ID。保留旧文件，分阶段注册 SQLModel、生成并复核 Alembic 草稿，尤其是 `CHECK` 替换、数据回填、删除动作和部分索引。
+已实施版本链为 `b268672fd01a → b6e22dc37710 → 33d5ee994f09`。审核 revision 的 `down_revision = "b268672fd01a"`，上架 revision 的 `down_revision = "b6e22dc37710"`。保留历史文件，后续仅在新版本中注册 SQLModel、生成并复核 Alembic 草稿，尤其是 `CHECK` 替换、数据回填、删除动作和部分索引。
 
 1. **升级准备**。在隔离空库及带四态商品、选品关联、比价历史的恢复库演练。部署前停写并停旧 worker，备份并验证恢复。每阶段先迁移并核验，再切换匹配的 API、前端和 worker，避免旧写入口绕过队列。
 2. **审核升级**。增加 `version` 并将存量置 1，事务内用五值约束替换 `ck_products_status`，保留原默认值和索引。创建 `review_queue`、`review_records` 及索引。仅为存量 `pending_review` 按商品逐行生成待审项，使用商品 `updated_at` 作为提交时间，`submitted_by=NULL`。核对待审 ID 集合、版本和数量完全一致，其他状态及商品时间不变。既有 `approved` 可直接上架，不补造历史决定。
@@ -250,3 +250,142 @@
 4. **先退上架**。关闭新任务入口，等待在途执行结束，按原任务核实未确认结果，有未决项时中止降级。停止 worker 和写入，备份任务、日志及平台映射后，先删 `listing_attempts` 再删 `listing_tasks`，保留商品当前状态。数据库降级不会撤销平台发布。
 5. **再退审核至 `b268672fd01a`**。备份商品版本、待审项和审核历史。仍有 `rejected` 时默认中止，须先在新版完成修改重提，或经确认导出驳回明细并将这些商品转为 `pending_review`，不得自动通过。核对只剩旧四态后恢复原 `ck_products_status`，删除审核记录、队列和 `products.version`。随表移除所属约束和索引。旧应用会恢复原上架规则，切回前核对权限与入口。
 6. **重新升级**。迁移只恢复结构及待审回填。恢复历史时先对账并还原平台映射和幂等键。若曾移除 `version`，在恢复写入前将每件存量商品的版本设为其备份版本、历史审核版本和上架版本的最大值加 1，同步当前待审项版本，防止复用旧决定或重试旧任务。核对无悬空关联后再启动 worker。
+
+## 模块 6 · 影刀 RPA 自动化对接
+
+模块 6 使用独立的任务队列和影刀客户端协议，不复用 `listing_tasks`，也不把用户登录 JWT 交给影刀。管理端先创建冻结任务，调度器把任务置为 `dispatched`，影刀客户端通过 RPA Token 拉取后回报 `running` 和终态。`mock` 执行器实现相同的拉取、回执和文件产出契约，默认用于本地演示与自动化测试。
+
+### RPA 鉴权元数据、任务与执行日志
+
+| 表 | 字段 | 类型 | 约束与含义 |
+| --- | --- | --- | --- |
+| `rpa_tokens` | `id` | `UUID` | 主键 |
+| | `token_id` | `VARCHAR(64)` | 对外标识，唯一，非敏感 |
+| | `token_hash` | `VARCHAR(128)` | RPA Token 的 SHA-256 哈希，非空。明文只在管理员创建或轮换时展示一次，不入库 |
+| | `scopes` | `JSONB` | 仅允许 `pull`、`callback` 两类作用域，默认两者都有 |
+| | `active`、`expires_at` | `BOOLEAN`、`TIMESTAMPTZ?` | 启用标志和过期时间。撤销或过期的 Token 立即失效 |
+| | `created_by`、`created_at`、`last_used_at` | `UUID?`、`TIMESTAMPTZ`、`TIMESTAMPTZ?` | 创建管理员、创建时间和最近使用时间。创建人删除后置空 |
+| `rpa_request_nonces` | `rpa_token_id`、`nonce` | `UUID`、`VARCHAR(128)` | 复合主键，引用 `rpa_tokens.id ON DELETE CASCADE`，记录已使用的请求随机数 |
+| | `seen_at`、`expires_at` | `TIMESTAMPTZ` | 只保留签名时间窗加保留期内的数据，清理不影响任务审计 |
+| `rpa_tasks` | `id` | `UUID` | 主键，作为影刀侧的跨重试幂等键 |
+| | `scenario` | `VARCHAR(32)` | `listing_form` 或 `report_export` |
+| | `provider` | `VARCHAR(16)` | `mock` 或 `yingdao`，入队后固定，真实配置缺失时不得回落为 `mock` |
+| | `status` | `VARCHAR(16)` | `queued`、`dispatched`、`running`、`succeeded`、`failed` |
+| | `payload`、`payload_hash` | `JSONB`、`VARCHAR(64)` | 冻结的标准化载荷及 SHA-256 摘要。不得含登录凭证、成本字段或原始请求头 |
+| | `result` | `JSONB?` | 成功回执的结构化结果，失败时为空或只保留无敏感摘要 |
+| | `requested_by` | `UUID?` | 引用 `"user".id ON DELETE SET NULL`。影刀拉取不填此字段 |
+| | `idempotency_key` | `UUID` | 管理端请求键，按发起人唯一。相同请求重放返回原任务 |
+| | `attempt_no`、`max_retries` | `INTEGER` | 当前尝试序号从 1 开始，最大重试次数为 0–10 |
+| | `created_at`、`queued_at`、`dispatched_at`、`started_at`、`finished_at` | `TIMESTAMPTZ`、其余可空 | 各阶段时间，必须按排队、派发、开始、结束顺序递增 |
+| | `last_heartbeat_at`、`lease_until` | `TIMESTAMPTZ?` | 客户端最近心跳和拉取租约到期时间 |
+| | `duration_ms` | `BIGINT?` | 终态必填且非负，由服务端按 UTC 时间计算并可与回执耗时核对 |
+| | `next_retry_at` | `TIMESTAMPTZ?` | 失败重试的最早时间，人工立即重试时写当前时间 |
+| | `error_code`、`error_detail` | `VARCHAR(64)?`、`VARCHAR(1000)?` | 失败时必填脱敏错误码和原因，禁止凭证、请求头、堆栈和上游原文 |
+| | `export_file_path` | `VARCHAR(2048)?` | 仅成功的 `report_export` 可写。保存相对于 `RPA_EXPORT_ROOT` 的规范化路径，禁止 `..`、绝对路径和符号链接越界 |
+| `rpa_execution_logs` | `id`、`task_id`、`attempt_no` | `UUID`、`UUID`、`INTEGER` | 主键，任务外键 `rpa_tasks.id ON DELETE RESTRICT`，`UNIQUE(task_id, attempt_no)`，序号从 1 连续递增 |
+| | `provider`、`status` | `VARCHAR(16)` | 冻结执行器及该次尝试的 `queued`、`dispatched`、`running`、`succeeded`、`failed` |
+| | `executor_id`、`device_id` | `VARCHAR(128)?`、`VARCHAR(128)?` | 影刀客户端或模拟执行器标识，不记录用户凭证 |
+| | `callback_id` | `UUID?` | 回执幂等键，非空时全局唯一。相同回执重放返回原结果，换内容返回 409 |
+| | `dispatched_at`、`started_at`、`finished_at` | `TIMESTAMPTZ?` | 本次尝试各阶段时间，终态必须有结束时间 |
+| | `duration_ms` | `BIGINT?` | 本次尝试耗时，终态非负 |
+| | `result`、`error_code`、`error_detail` | `JSONB?`、`VARCHAR(64)?`、`VARCHAR(1000)?` | 结果或脱敏错误。失败必须有错误码和原因，终态日志不可改写 |
+| | `export_file_path` | `VARCHAR(2048)?` | 与任务相同的安全相对路径，成功报表导出时记录 |
+
+两张任务表增加命名 `CHECK`。`queued` 时派发、开始和结束时间为空，`dispatched` 只有派发时间，`running` 另有开始时间，终态必须有开始和结束时间。`succeeded` 不得有错误字段，`failed` 必须有脱敏错误码和原因，耗时必须非负且由服务端按结束时间计算。任务状态严格按 `queued → dispatched → running → succeeded / failed` 流转，影刀不得跳过 `running` 回报终态。`max_retries` 表示首轮之后允许的重试次数，只有在 `attempt_no <= max_retries + 1` 且没有活动租约时才可重试。重试把任务置回 `queued`、序号加一，并清空当前任务的派发、开始、结束、租约、心跳、耗时、错误、结果和导出路径字段，再追加新日志，旧日志保持不可变。`report_export` 以外的任务不允许写导出路径，`listing_form` 的结果必须包含提交数量或逐商品回执。
+
+`rpa_tasks` 建 `(status, queued_at, id)`、`(status, lease_until, id)`、`(requested_by, created_at DESC, id DESC)` 和 `(created_at DESC, id DESC)` 索引，按 `requested_by, idempotency_key` 建唯一索引。`rpa_execution_logs` 建 `(task_id, attempt_no DESC)`、`(status, started_at)` 和 `(callback_id) WHERE callback_id IS NOT NULL` 索引。`rpa_request_nonces` 的复合主键防止签名请求重放，过期记录由维护任务清理。
+
+### 影刀拉取、回执与模拟执行器
+
+管理端创建任务只写 `queued`。影刀客户端只领取 `provider='yingdao'` 的任务，mock worker 只领取 `provider='mock'` 的任务，两者使用统一的领取服务，在一个短事务内用 `FOR UPDATE SKIP LOCKED` 领取任务，写入 `dispatched_at`、`lease_until`、执行器标识和对应日志后提交，返回冻结载荷。客户端随后回调 `running`，再回调 `succeeded` 或 `failed`。回调按任务和尝试序号加锁，只接受当前租约和当前状态，迟到、旧序号或不同内容的重复回执不得覆盖终态。租约超时由 worker 记录 `failed / RPA_LEASE_TIMEOUT`，保留耗时和脱敏原因，只有通过重试接口才能重新排队。
+
+客户端请求必须同时通过以下校验，绝不接受用户 JWT：
+
+1. `Authorization: Bearer <RPA_TOKEN>` 查找 `token_hash`，检查 `active`、过期时间和 `pull` 或 `callback` 作用域。
+2. `X-RPA-Timestamp` 与服务器 UTC 相差不超过 300 秒，`X-RPA-Nonce` 在 `rpa_request_nonces` 中唯一。
+3. `X-RPA-Signature` 使用 `HMAC-SHA256(method + "\n" + path + "\n" + timestamp + "\n" + nonce + "\n" + SHA256(raw_body), RPA_TOKEN)` 计算，采用常量时间比较。校验成功后才写入 nonce。客户端不得发送或复用登录 JWT，管理端接口也不能使用 RPA Token 代替用户权限。
+
+`RPA_EXECUTOR=mock` 为默认开关。模拟执行器复用影刀的 pull/callback 协议，离线生成固定的 `listing_form` 提交回执和 `report_export` CSV/XLSX 文件，支持按任务注入成功、失败、延迟、重复回调和租约超时。`RPA_EXECUTOR=yingdao` 缺少 Token、地址或签名配置时显式失败，不切换为模拟执行。导出文件只在服务端生成并通过受保护的下载接口读取，客户端提供的路径、文件名和 URL 均不直接落盘。
+
+## 模块 7 · 订单与库存管理
+
+库存字段直接维护在 `products` 行上，所有写入都必须在同一事务中追加 `inventory_logs`。首版只允许 `listed` 商品进入订单，客户端不能提交售价、总价、库存前后值或状态时间。订单行冻结商品名称、单价和数量，确保后续商品改价或资料变更不影响历史账目。
+
+### 商品库存、库存流水与低库存预警
+
+在 `products` 增加下列字段：
+
+| 字段 | 类型 | 约束与含义 |
+| --- | --- | --- |
+| `available_stock` | `INTEGER` | `NOT NULL DEFAULT 0 CHECK (available_stock >= 0)`，当前可售库存 |
+| `low_stock_threshold` | `INTEGER` | `NOT NULL DEFAULT 0 CHECK (low_stock_threshold >= 0)`，低于该值触发预警，0 表示关闭预警 |
+| `stock_updated_at` | `TIMESTAMPTZ` | 非空，库存或阈值实际变化时刷新。迁移回填为原 `updated_at` |
+
+| 表 | 字段 | 类型 | 约束与含义 |
+| --- | --- | --- | --- |
+| `inventory_logs` | `id`、`product_ref` | `UUID`、`UUID` | 主键和不可变商品 UUID |
+| | `product_id` | `UUID?` | 引用 `products.id ON DELETE SET NULL`，保留 `product_ref` 供历史查询 |
+| | `order_id` | `UUID?` | 引用 `orders.id ON DELETE SET NULL`，订单取消流水保留关联 |
+| | `kind` | `VARCHAR(24)` | `inbound`、`count_adjustment`、`order_created` 或 `order_canceled` |
+| | `delta` | `INTEGER` | 非零变动量，入库为正，下单为负，取消为正 |
+| | `quantity_before`、`quantity_after` | `INTEGER` | 均非负，且 `quantity_after = quantity_before + delta` |
+| | `operation_key` | `UUID` | 业务操作幂等键。入库和盘点使用 `Idempotency-Key`，订单使用订单 ID |
+| | `note`、`actor_id` | `VARCHAR(500)?`、`UUID?` | 备注和操作人，后者引用 `"user".id ON DELETE SET NULL` |
+| | `created_at` | `TIMESTAMPTZ` | 服务端写入 UTC。流水只允许插入，不允许更新或删除 |
+| `inventory_alerts` | `id`、`product_ref` | `UUID`、`UUID` | 主键和不可变商品 UUID |
+| | `product_id` | `UUID?` | 引用 `products.id ON DELETE SET NULL` |
+| | `threshold`、`stock_at_trigger` | `INTEGER` | 触发时阈值和库存，均非负 |
+| | `status` | `VARCHAR(16)` | `open`、`acknowledged` 或 `resolved` |
+| | `triggered_at`、`acknowledged_at`、`resolved_at` | `TIMESTAMPTZ`、其余可空 | 状态对应的时间，顺序不可逆 |
+| | `acknowledged_by` | `UUID?` | 引用 `"user".id ON DELETE SET NULL` |
+| | `created_at` | `TIMESTAMPTZ` | 告警事件创建时间 |
+
+`inventory_logs` 建 `(product_ref, created_at DESC, id DESC)`、`(order_id, created_at, id)` 索引，并对 `inbound`、`count_adjustment` 的 `(kind, operation_key, product_ref)` 建唯一部分索引。命名 `CHECK` 限定 `kind`，并要求 `order_created`、`order_canceled` 必须有 `order_id`，`product_id` 非空时必须等于 `product_ref`。订单流水通过 `UNIQUE(order_id, product_ref, kind)` 防止重复扣减或回滚。`inventory_alerts` 建 `(product_ref, triggered_at DESC, id DESC)` 索引，并用部分唯一索引保证每件商品最多一个 `open` 或 `acknowledged` 告警。命名 `CHECK` 要求 `open` 没有确认或解决时间，`acknowledged` 同时有确认人和确认时间且没有解决时间，`resolved` 有解决时间且不再改变确认关系。每次库存或阈值事务锁住商品行后执行同一规则：`available_stock < low_stock_threshold` 时幂等创建或保持活动告警，恢复到 `available_stock >= low_stock_threshold` 时标记 `resolved`，再次跌破才创建新的事件。确认只改变确认字段，不能清除活动告警；流水和告警与库存变更同事务提交。
+
+### 订单与订单明细
+
+| 表 | 字段 | 类型 | 约束与含义 |
+| --- | --- | --- | --- |
+| `orders` | `id`、`order_no` | `UUID`、`VARCHAR(32)` | 主键，订单号服务端生成且唯一 |
+| | `source`、`external_order_id` | `VARCHAR(16)`、`VARCHAR(128)?` | `manual` 或 `external_sync`。命名 `CHECK` 要求 manual 为空、external_sync 非空，并对 external_sync 的 `(source, external_order_id)` 建唯一部分索引 |
+| | `status` | `VARCHAR(16)` | `pending`、`paid`、`shipped`、`completed` 或 `canceled` |
+| | `total_amount` | `NUMERIC(12,2)` | 服务端按明细计算，非负，不能由请求体指定 |
+| | `requested_by`、`idempotency_key` | `UUID?`、`UUID` | 发起用户和请求幂等键，用户删除后置空。对 `(requested_by, idempotency_key)` 建唯一索引 |
+| | `version` | `BIGINT` | 从 1 开始，每次状态实际变化加 1 |
+| | `created_at`、`updated_at` | `TIMESTAMPTZ` | 创建和最后变化时间 |
+| | `paid_at`、`shipped_at`、`completed_at`、`canceled_at` | `TIMESTAMPTZ?` | 对应状态时间，只能由服务端写入 |
+| `order_items` | `id`、`order_id`、`product_id`、`product_ref` | `UUID` | 订单主键、订单外键、商品外键和不可变商品 UUID |
+| | `product_name_snapshot` | `VARCHAR(255)` | 下单时商品名称快照 |
+| | `unit_price`、`line_total` | `NUMERIC(12,2)` | 下单时售价及 `unit_price * quantity`，均非负 |
+| | `quantity` | `INTEGER` | 正整数 |
+| | `created_at` | `TIMESTAMPTZ` | 明细创建时间 |
+
+`order_items.order_id` 引用 `orders.id ON DELETE RESTRICT`，`product_id` 引用 `products.id ON DELETE RESTRICT`。因此只要存在任何订单明细历史，商品不能物理删除，取消回滚始终能找到库存行。明细建 `UNIQUE(order_id, product_id)`，服务端合并重复商品。订单表建 `(created_at DESC, id DESC)`、`(status, created_at DESC, id DESC)` 和 `(requested_by, created_at DESC, id DESC)` 索引。状态和时间增加命名 `CHECK`，只允许 `pending → paid → shipped → completed`，`pending` 或 `paid → canceled`，取消后不得再推进。
+订单和订单明细没有物理删除接口。由于 `product_id ON DELETE RESTRICT`，只要存在任何订单明细历史，商品删除都返回 409，保证取消订单仍可安全回滚并保留审计链。
+
+### 并发扣减、取消回滚与事务边界
+
+创建订单、入库、盘点和取消都在一个数据库事务中完成。订单创建先按 `product_id` UUID 升序锁定涉及商品行，读取并冻结名称和售价，再对每件商品执行条件原子更新，示意如下：
+
+```sql
+UPDATE products
+SET available_stock = available_stock - :quantity,
+    stock_updated_at = :now
+WHERE id = :product_id
+  AND status = 'listed'
+  AND available_stock >= :quantity
+RETURNING available_stock;
+```
+
+任何一件商品没有返回行时，整笔订单、所有明细、所有扣减和告警都回滚并返回 409，禁止先读后写造成超卖。成功后写入每件商品一条 `order_created` 负数流水，并在同一事务计算总额和提交订单。按相同 UUID 顺序锁行可避免多商品订单的锁顺序死锁；发生序列化或死锁异常时由服务端整体重试，不能只重试部分商品。
+
+取消时先 `FOR UPDATE` 锁订单，再按商品 UUID 顺序锁定明细对应的商品。只有 `pending` 或 `paid` 可取消，已 `canceled` 的重复请求返回原订单且不再加库存，`shipped` 或 `completed` 返回 409。回滚使用 `available_stock = available_stock + quantity RETURNING`，写一条 `order_canceled` 正数流水，更新订单状态和告警后一次提交。`UNIQUE(order_id, product_ref, kind)` 与订单锁共同保证取消幂等。
+
+### 模块 6、7 的 Alembic 迁移与回退
+
+版本链固定为 `33d5ee994f09 → <module6_revision> → <module7_revision>`。`<module6_revision>` 和 `<module7_revision>` 由实施时在 `backend/` 运行 Alembic 生成，分别以 `33d5ee994f09` 和实际的模块 6 revision 作为 `down_revision`，不能改写已有 revision 文件。
+
+1. **模块 6 升级**。停写并停止独立 worker，备份数据库和 `RPA_EXPORT_ROOT`。创建 `rpa_tokens`、`rpa_request_nonces`、`rpa_tasks`、`rpa_execution_logs`、检查约束、部分唯一索引和查询索引。该阶段为空表，无需回填。先在空库和含模块 0～5 数据的恢复库运行 `upgrade`、`alembic check`，再启用 API、mock worker 和影刀客户端。真实 Token 由管理员在应用切换后重新签发，不把旧登录 JWT 转换为 RPA Token。
+2. **模块 7 升级**。继续停写并备份。先给 `products` 增加库存列，按 `available_stock=0`、`low_stock_threshold=0`、`stock_updated_at=updated_at` 回填，现有商品不伪造入库流水或告警。随后创建 `orders`、`order_items`、`inventory_logs`、`inventory_alerts` 及外键、检查约束、唯一索引。核对既有商品数量和状态不变，再启用库存与订单写入口。
+3. **模块 7 回退**。先关闭订单和库存写入口，等待在途请求完成，导出订单、订单明细、库存流水和告警。存在 `pending`、`paid`、`shipped` 订单或活动低库存告警时默认中止，须人工对账并确认外部同步、库存实物和订单履约状态。按 `inventory_alerts → inventory_logs → order_items → orders` 删除数据表，再移除 `products` 的库存列和索引。回退会丢失本模块数据，不会自动向外部平台撤单或恢复实物库存；从备份恢复时先对账流水与订单，再启动服务。
+4. **模块 6 回退**。在模块 7 已降级后，关闭 RPA 管理端、mock worker 和影刀拉取/回调，等待或明确处理所有 `dispatched`、`running` 和未确认外部执行。导出任务、日志、Token 元数据和导出文件，并撤销 Token。若有活动租约或无法确认影刀是否已执行，停止回退。确认后按 `rpa_execution_logs → rpa_tasks → rpa_request_nonces → rpa_tokens` 顺序删除，外部已填表或已生成的文件不会由数据库回退自动撤销。
