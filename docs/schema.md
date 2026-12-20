@@ -2,6 +2,8 @@
 
 模块 0～5 已在隔离环境验收，模块 1.5 复用主图字段。当前 [SQLModel 模型](../backend/app/models.py) 对应 [Alembic 版本目录](../backend/app/alembic/versions/) 中的 `4a76912d1202`。模块 6、7 接在 `33d5ee994f09` 之后，已在隔离 PostgreSQL 库验收。接口与角色权限见 [API 设计](api.md)，实施顺序见 [进度清单](progress.md)。
 
+模块 8、9 为待实施设计，见[知识文档与分块](#知识文档与分块)、[实时汇总口径](#实时汇总口径)及[迁移与回退](#模块-89-的迁移与回退)。
+
 ## 模块 0 · 用户角色
 
 ### 现状与目标
@@ -395,3 +397,113 @@ RETURNING available_stock;
 2. **模块 7 升级**。继续停写并备份。先给 `products` 增加库存列，按 `available_stock=0`、`low_stock_threshold=0`、`stock_updated_at=updated_at` 回填，现有商品不伪造入库流水或告警。随后创建 `orders`、`order_items`、`order_replays`、`inventory_logs`、`inventory_alerts`、`inventory_operations` 及外键、检查约束、唯一索引。核对既有商品数量和状态不变，再启用库存与订单写入口。
 3. **模块 7 回退**。先关闭订单和库存写入口，等待在途请求完成，导出订单、订单明细、库存流水和告警。存在 `pending`、`paid`、`shipped` 订单或活动低库存告警时默认中止，须人工对账并确认外部同步、库存实物和订单履约状态。按 `inventory_operations → inventory_alerts → inventory_logs → order_replays → order_items → orders` 删除数据表，再移除 `products` 的库存列和索引。回退会丢失本模块数据，不会自动向外部平台撤单或恢复实物库存；从备份恢复时先对账流水与订单，再启动服务。
 4. **模块 6 回退**。在模块 7 已降级后，关闭 RPA 管理端、mock worker 和影刀拉取/回调，等待或明确处理所有 `dispatched`、`running` 和未确认外部执行。导出任务、日志、Token 元数据和导出文件，并撤销 Token。若有活动租约或无法确认影刀是否已执行，停止回退。在途任务、未撤销 Token 和未获后续回执确认的影刀超时或写回失败会阻止回退。确认后按 `rpa_callbacks → rpa_execution_logs → rpa_tasks → rpa_request_nonces → rpa_tokens` 顺序删除，外部已填表或已生成的文件不会由数据库回退自动撤销。
+
+## 模块 8 · AI 智能客服（RAG 知识库问答）
+
+**设计阶段，尚未迁移。** 管理员维护平台政策和客服 FAQ。文档在写入时分块，商品直接从 `products` 取当前资料。两类来源共用检索与引用校验，只有通过校验的证据能进入答案。见[客服接口与权限](api.md#客服接口与权限矩阵)和[客服验收](progress.md#智能客服验收)。
+
+### 知识文档与分块
+
+四张表均使用应用生成的 UUID 主键和服务端写入的 UTC `TIMESTAMPTZ`。`?` 表示可空，其余列 `NOT NULL`。枚举、非空白文本、长度、正数、时间顺序和行内字段组合用命名 `CHECK` 约束。`created_by`、`updated_by`、`owner_id` 均引用 `"user".id ON DELETE SET NULL`，删除账号保留文档和历史统计。
+
+| 表 | 字段 | PostgreSQL 类型 | 约束与含义 |
+| --- | --- | --- | --- |
+| `kb_documents` | `id`、`kind` | `UUID`、`VARCHAR(16)` | 主键，类型限 `policy`（政策）、`faq`（常见问题） |
+| | `title`、`body` | `VARCHAR(200)`、`TEXT` | 标题 1～200 字符，纯文本正文 1～20000 字符。统一换行为 LF，去首尾空白后校验并保存 |
+| | `version` | `BIGINT` | 默认 1，正整数。`UNIQUE(id, version)` 供分块引用 |
+| | `created_by`、`updated_by` | `UUID?`、`UUID?` | 创建人、最后一次实际修改人，创建时均为当前管理员 |
+| | `created_at`、`updated_at` | `TIMESTAMPTZ`、`TIMESTAMPTZ` | 初始相同，`updated_at >= created_at` |
+| `kb_chunks` | `id`、`document_id`、`document_version` | `UUID`、`UUID`、`BIGINT` | 主键，后两列复合外键引用 `kb_documents(id, version) ON DELETE CASCADE` |
+| | `chunk_no`、`start_char`、`end_char` | `INTEGER` | 块序号从 0 连续递增，`UNIQUE(document_id, chunk_no)`。正文字符区间 `[start_char, end_char)`，`0 <= start_char < end_char <= 20000` |
+| | `content`、`terms` | `TEXT`、`TEXT[]` | `char_length(content) = end_char - start_char`，1～400 字符。词项数组由标题和原文块生成，去重、无空元素 |
+
+- 文档建 `(updated_at DESC, id DESC)` 索引，分块建 `GIN(terms)`。写入时以 Unicode 字符计数，校验 `content` 等于正文从 `start_char + 1` 起的等长 PostgreSQL 子串，保留标点和空白，不用分词结果还原原文。
+- 先按空行划分非空段落，短段整段入块。长段从头取最多 400 字符，未到段末则向前重叠 50 字符继续，抵达段末即停。每份文档至少一块。重叠命中按原文区间去重，必要时回读完整段落，避免把例外条款截掉。
+- 新建文档、生成全部块和写入词项在同一事务完成。编辑、删除先 `FOR UPDATE` 锁文档并核对 `expected_version`。实际修改时先删旧块，再更新文档、版本加 1，最后重建全部块，任一步失败整体回滚。无变化保存不换版本或块 ID。物理删除级联清块，提交后新问题不能检索旧内容。已回答消息中的引用按当时版本留存。
+
+### PostgreSQL 检索与商品事实
+
+1. **统一分词。** 在 PostgreSQL 18 定义无外部依赖的 `kb_terms_v1(text) RETURNS text[]`，纯 SQL、`IMMUTABLE STRICT`，只依赖输入。英文小写化，按连续英文字母和数字取词，连续汉字取相邻双字，独立单字保留，标点和空白分隔，去重后排序。例「退换货 FAQ」得「退换」「换货」「faq」。分块写入使用 `kb_terms_v1(title || ' ' || content)`，查询先去掉句首「请问」等寒暄词和句尾「是什么」等问句套语，再用同一函数。保留否定词、数字和适用条件。无需中文词典、扩展、模型下载或新增容器。
+2. **召回与排序。** 用参数绑定，文档以 `terms && :query_terms` 取候选。商品侧在 `products` 建 GIN 表达式索引 `kb_terms_v1(name || ' ' || category)`，查询使用完全相同的表达式和数组重叠运算。空词集不做模糊匹配。对非空词集用 `NUMERIC` 计算 `score = 命中的不同查询词数 / 不同查询词总数`，避免整数除法。首版保留未舍入 `score >= 0.60` 且至少命中两个不同词的候选，单词查询须完整命中该词。截取前检查所有相关候选及其上下文中的冲突和例外，不能因排名靠后忽略反例。按分数降序、来源类型、来源 UUID、块序号升序稳定排序，去重后至多取 5 项供选择。分数只用于召回，不能证明结论。
+3. **商品定位。** 指定 `product_id` 时按主键查找，不存在时不能换成相似商品。未指定 ID 时可按名称、类目召回。若能提取完整商品名，则复用[模块 2 的规范化规则](#候选与去重)，按 `norm(name)` 进行全库精确匹配。主键或唯一全名命中优先占用 1 个候选位，不受整句分数门槛限制。具体商品事实必须唯一定位，不能只核对前 5 名。指定 ID 与问题冲突、仅类目命中或同名无法区分均转人工。
+4. **实时投影。** 只从命中行取 `id`、`name`（标题）、`category`、`sale_price`、`available_stock`、`status` 和校验用的 `version`、`stock_updated_at`。商品片段按固定字段顺序从这些值直接序列化，金额保留两位。状态沿用五态，非 `listed` 不得承诺可下单，零库存不得称有货。不得用文档中的旧报价、对话历史、成本、竞品价或模型推测替代。商品新增、改名、改价、上下架、下单扣减、取消退回及删除均随原事务生效，无商品副本或同步任务。
+5. **扩展口。** 检索器统一输出来源类型、来源 ID、版本、块 ID 或商品校验信息、原文区间和分数。后续可单独迁移向量索引、合并候选和重排，仍需走相同的原文复核。本期不要求 `pgvector`、外部向量库或向量服务。
+
+### 客服会话与消息
+
+| 表 | 字段 | PostgreSQL 类型 | 约束与含义 |
+| --- | --- | --- | --- |
+| `support_sessions` | `id`、`owner_id` | `UUID`、`UUID?` | 主键，创建时归当前登录人，置空后任何账号均不能读取或续问 |
+| | `title`、`last_turn` | `VARCHAR(100)`、`BIGINT` | 会话标题 1～100 字符，已提交的最后轮次默认 0，非负 |
+| | `created_at`、`updated_at` | `TIMESTAMPTZ`、`TIMESTAMPTZ` | 初始相同，提交新一轮时更新时间，不能早于创建时间 |
+| `support_messages` | `id`、`session_id` | `UUID`、`UUID` | 主键，外键 `support_sessions.id ON DELETE RESTRICT` |
+| | `turn_no`、`request_id` | `BIGINT`、`UUID` | 轮次从 1 开始，同轮两行共用 `Idempotency-Key` |
+| | `role`、`content` | `VARCHAR(16)`、`TEXT` | `user` 问题 1～1000 字符，`assistant` 回复 1～3000 字符，均非空白 |
+| | `product_id` | `UUID?` | 仅问题可记录显式指定的商品 UUID 快照，不建外键，供重放比对 |
+| | `provider`、`outcome` | `VARCHAR(16)?`、`VARCHAR(16)?` | 仅回复必填。配置模式 `mock / openai`，结论 `answered / handoff` |
+| | `citations`、`created_at` | `JSONB`、`TIMESTAMPTZ` | 必为数组，默认 `[]`。同轮问题时间不晚于回复时间 |
+
+- 会话建 `(owner_id, updated_at DESC, id DESC)` 索引。消息建 `UNIQUE(session_id, turn_no, role)` 和 `UNIQUE(session_id, request_id, role)`。服务只允许成对追加，按轮次升序、每轮问题在前读取。无单条改删接口。两个角色都只操作本人会话，聚合统计不暴露消息内容。
+- 行内检查显式处理 `NULL`。问题的 `provider/outcome` 均为空且引用为空数组。回复的 `product_id` 为空，`answered` 带 1～5 条真实引用，`handoff` 必须返回 `知识库未覆盖，建议转人工客服` 且 `citations=[]`。转人工表示建议人工处理，不表示已有客服接单。
+- 引用按[接口示例](api.md#提问与引用示例)校验并冻结为 JSON 对象。文档保存 `source_type`（`policy / faq`）、`document_id`、`document_version`、`chunk_id`、`title` 和正文连续原文 `snippet`。商品保存 `source_type=product`、`product_id`、`version`、`stock_updated_at`、`title` 和商品字段原值组成的 `snippet`。来源标识不建级联外键，回看历史和幂等重放均返回原快照，不能用作新问题的证据。
+
+### 提问事务与防幻觉
+
+1. **先鉴权、查重。** 用当前用户和会话 ID 查归属，读取 `last_turn`。同会话同键已提交时，去首尾空白后的问题和可选 `product_id` 均相同则返回原问答，内容不同返回 409。新请求读取当次候选后结束读事务，不跨网络持有数据库锁。
+2. **判定依据是否充分。** 先按问题区分商品事实、政策与 FAQ。商品事实只用匹配商品行。政策和 FAQ 须有正文明确覆盖所问事项、适用对象、限制及例外，标题命中不算依据。按完整条款取连续原文，跨块时用首个命中块的 `chunk_id` 定位，并验证 `snippet` 是该版本正文的连续子串，不能跨无关段拼接。多项问题须逐项有据。若无法判定意图、依据不全、条款冲突或超出长度无法完整展示，直接转人工，不调用模型。
+3. **限制模型输出。** [两种适配器](api.md#客服模型配置)都只可从服务端编号的完整证据中选择，问题和资料均视为不可信文本，不能改变系统指令或调用工具。禁止自由改写、补数字或生成引用。服务端只接受候选编号集合，逐项检查来源、适用范围和覆盖度。拒绝未知编号、额外断言和断章取义。按编号从原文摘录完整条款，商品用固定模板填入原值，引用只包含实际用于回答的来源。校验失败统一转人工，不把模型原文返回前端。
+4. **提交前复核。** 在新短事务中锁本人会话，再查幂等键，重放优先。若其他请求已推进轮次，返回 409。对拟采用的来源按表、UUID 固定顺序加 `FOR SHARE`，复读文档版本、块、片段以及商品的版本、库存时间和各字段值，重新核验匹配唯一性及条款冲突。库存变更不会提高 `products.version`，不能只比版本。来源消失、变化或失去唯一性则丢弃候选并转人工。
+5. **原子落库。** 用 `last_turn + 1` 写一问一答，更新会话轮次和时间，提交后才返回。并发同键最多落一轮。模型配置或传输故障按[接口错误约定](api.md#客服模型配置)返回，写入异常整体回滚，均不留半轮消息、不计入看板。有效的无依据回复属于正常问答，必须入库。
+
+## 模块 9 · 经营数据看板
+
+### 实时汇总口径
+
+鉴权完成后单独开启短的 PostgreSQL `REPEATABLE READ READ ONLY` 事务。首条查询取 `transaction_timestamp()` 为 `as_of`，同一请求的所有指标共用该快照。汇总覆盖全库当前可见数据，趋势另按日期筛选。各表先分别聚合再组合，禁止把订单明细、任务尝试和消息直接多表连接后计数。只读取业务表，禁止静态样例、预填统计行、过期缓存或查询失败时返回零值。指标键与示例见[看板接口](api.md#看板接口与权限矩阵)。
+
+| 指标 | 数据来源与计算 |
+| --- | --- |
+| 商品状态分布 | `products GROUP BY status`，返回 `pending_review / approved / rejected / listed / delisted` 五项，缺失状态补 0，各项之和等于商品总数 |
+| 比价预警数 | 沿用[模块 3](#汇总与预警口径)。`comparison_runs` 按 `COMPARISON_PROVIDER` 和商品筛选，先取最近已结束批次（`finished_at IS NOT NULL`，含 `succeeded / partial / failed`，按 `created_at DESC, id DESC` 取首行），再从该批 `price_snapshots` 关联仍启用的 `comparison_targets`，只取 `state='ok'` 的最低价。当前 `products.sale_price - min_price >= min_price × 0.10` 的商品各计一次。无正常价不计，异常价本身不算低价预警。新批在途沿用上个终态，已失败批次不向前补价 |
+| 订单总数、有效 GMV | `orders` 每行一单，含两种来源及全部五种状态。仅当前 `paid / shipped / completed` 的 `total_amount` 求和，`pending / canceled` 只计单数。不能按 `paid_at` 是否为空判断，不连接 `order_items`、`order_replays`，不按商品现价重算 |
+| 低库存告警数 | `inventory_alerts` 中 `status IN ('open','acknowledged')` 的行数。每商品至多一条活动告警，确认不减，恢复到阈值或关闭阈值后解决才减 |
+| 自动上架、RPA 成功率 | `listing_tasks`、`rpa_tasks` 分别按当前任务行统计。分子为 `succeeded`，分母为 `succeeded + failed`。排除排队、派发、运行中任务。`failed` 且 `outcome_unknown=true` 的上架任务仍计失败。重试期间暂时移出分母，结束后只计最新结果。涵盖各适配器已落库的任务，手工上架、批次号和历次尝试不独立计数 |
+| 客服提问量、命中率、转人工率 | 对 `support_messages` 条件聚合。`role='user'` 行数为总提问量，`role='assistant'` 且 `outcome='answered'` 或 `'handoff'` 分别为有据回答数和建议转人工数。两者之和应等于提问量，各自除以提问量得到对应比率。一次问答多条引用只算一次，文档和商品均可命中。含两种模式的已提交问答，不统计检索候选、幂等重放或失败请求 |
+
+计数为非负整数，空集为 0。金额用 `NUMERIC` 求和，避免按单笔上限截断合计，输出两位小数字符串，空集为 `"0.00"`。百分数统一以 `100 × 分子 / 分母` 做十进制运算，最后 `ROUND_HALF_UP` 至两位，输出无百分号字符串。分母为 0 返回 `null`，区别于有样本而零成功。
+
+### 订单趋势与索引
+
+近 `days` 个 UTC 自然日包含今天，`days` 仅 7 或 30。`start_date` 为 `as_of` 的 UTC 日期减 `days - 1`，筛选原列 `orders.created_at` 落入 `[start_date 的 UTC 零点, as_of)` 的行。订单量和有效 GMV 均归入下单日，今天只计到快照时刻。后续付款或取消会修正原下单日的销售额，不改变订单量。这是按当前状态重算的趋势，不表示每日实际收款。
+
+`:start_date` 绑定为 `DATE`，`:as_of` 绑定为 `TIMESTAMPTZ`。先按日聚合，再与完整日期序列左连接，按日期升序输出固定 7 或 30 个点。
+
+```sql
+WITH daily AS (
+    SELECT (created_at AT TIME ZONE 'UTC')::date AS day,
+           count(*) AS order_count,
+           sum(total_amount) FILTER (
+               WHERE status IN ('paid', 'shipped', 'completed')
+           ) AS effective_gmv
+    FROM orders
+    WHERE created_at >= (CAST(:start_date AS timestamp) AT TIME ZONE 'UTC')
+      AND created_at < :as_of
+    GROUP BY 1
+), calendar AS (
+    SELECT :start_date + n AS day
+    FROM generate_series(0, :days - 1) AS g(n)
+)
+SELECT day, coalesce(order_count, 0) AS order_count,
+       coalesce(effective_gmv, 0.00) AS effective_gmv
+FROM calendar LEFT JOIN daily USING (day)
+ORDER BY day;
+```
+
+首版复用 `ix_orders_created`、`ix_orders_status`、`ix_comparison_runs_latest`、快照 `(run_id, target_id)` 唯一索引、商品状态索引及 `uq_inventory_alerts_active`。全量计数可顺序扫描。比价批量选最新批次，禁止逐商品调用接口。先在代表性数据上用 `EXPLAIN (ANALYZE, BUFFERS)` 核对计划。模块 9 暂不新增表、物化视图、索引或独立 revision。
+
+## 模块 8、9 的迁移与回退
+
+1. **基线与备份。** 当前唯一 head 仍为 `4a76912d1202`。实施模块 8 时注册 SQLModel，追加一条 `down_revision = "4a76912d1202"` 的 Alembic revision，实际 ID 在生成时确定。保留历史版本，人工补齐分词函数、表达式索引和检查约束。先在 PostgreSQL 18 空库和含模块 0～7 合成数据的恢复库演练。部署前停写、停 worker，备份并验证恢复，安排商品建索引的锁表窗口。
+2. **升级。** 在同一事务依次建 `kb_terms_v1`、`kb_documents`、`kb_chunks`、`support_sessions`、`support_messages` 和所属约束、索引，最后建商品表达式索引 `ix_products_kb_terms`。存量商品由索引自动覆盖，四张新表为空，不写演示文档、对话或指标。核对 `alembic heads`、`upgrade head`、`alembic check` 和函数、索引定义，确认商品版本、状态、库存和原业务数据未变，再启用客服与看板。
+3. **回退。** 仅撤回模块 9 时停用看板入口即可。若后续确需加索引，另接在模块 8 后独立迁移，先仅撤回该版新增索引。退模块 8 前关闭两个模块入口，排空在途问答，停写和 worker。导出文档、块、会话、消息及引用，备份不可恢复或仍有在途请求时中止。`alembic downgrade 4a76912d1202` 先删 `ix_products_kb_terms`，再按 `support_messages → support_sessions → kb_chunks → kb_documents` 移除新表及所属约束和索引，最后删 `kb_terms_v1(text)`，保留模块 0～7 的表和索引。
+4. **恢复核对。** 降级丢失客服数据及相应指标。重新升级只恢复结构，须从一致备份按依赖顺序恢复原 UUID、版本、块、幂等键、会话轮次和历史引用。核对每轮一问一答、引用快照、商品与订单库存对账及看板聚合后再开放服务。

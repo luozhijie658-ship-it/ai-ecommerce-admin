@@ -2,6 +2,8 @@
 
 模块 0～5 已在隔离环境验收，模块 6、7 已实现。商品操作切换前后的差异见[商品状态流转](#商品状态流转)。字段与约束见 [数据模型](schema.md)，验证步骤见 [进度清单](progress.md)。业务接口统一使用 `settings.API_V1_STR`，默认前缀为 `/api/v1`，下表省略此前缀。
 
+模块 8、9 尚未实现，拟议契约见[客服接口与权限矩阵](#客服接口与权限矩阵)和[看板接口与权限矩阵](#看板接口与权限矩阵)。
+
 ## 模板现状
 
 下表保留改造前的模板行为，供迁移时对照。
@@ -52,7 +54,7 @@
 
 | 入口 | admin 管理员 | operator 运营 |
 | --- | --- | --- |
-| Dashboard `/`、Items `/items` | 可见、可访问 | 可见、可访问，条目仅本人 |
+| Dashboard `/`（模块 9 规划为经营看板）、Items `/items` | 可见、可访问 | 可见、可访问，条目仅本人 |
 | Admin `/admin` | 可见，管理账号与角色 | 隐藏，直接访问重定向至 `/` |
 | 商品库 `/products`（模块 1 新增） | 查看、录入、编辑、审核、上下架、删除 | 查看、录入、编辑、上下架，隐藏审核和删除 |
 | 人工审核 `/reviews`（模块 4） | 查看队列、预警与历史，决定通过或驳回 | 查看队列、预警与历史，从商品库修改并重提，隐藏决策按钮 |
@@ -60,6 +62,7 @@
 | RPA 自动化 `/rpa`（模块 6） | 创建、查看、重试任务，下载报表，管理 RPA Token | 创建、查看、重试任务，下载报表；不能管理 Token |
 | 库存 `/inventory`（模块 7） | 查看库存、流水和告警，入库、盘点、设置阈值、确认告警 | 查看库存、流水和告警，入库、盘点、确认告警；不能设置阈值 |
 | 订单 `/orders`（模块 7） | 创建、查看、推进、取消订单 | 创建、查看、推进、取消订单 |
+| 智能客服 `/support`、知识库 `/support/documents`（模块 8 规划） | 本人会话与提问，管理知识文档 | 本人会话与提问，只读知识文档 |
 | User Settings `/settings` | 个人资料、改密，隐藏自删 | 个人资料、改密、自删 |
 | 退出、外观设置 | 可用 | 可用 |
 | 注册 `/signup` | 无入口、无表单 | 无入口、无表单 |
@@ -951,3 +954,229 @@ Authorization: Bearer <user-jwt>
 {"source":"external_sync","external_order_id":"mock-20261220-0007",
  "items":[{"product_id":"44444444-4444-4444-8444-444444444444","quantity":1}]}
 ```
+
+## 模块 8 · AI 智能客服（RAG 知识库问答）
+
+以下为待实施契约。模块 8、9 使用 `/api/v1` 前缀、启用账号的 Bearer JWT 和[现有鉴权错误](#账号保护与错误处理)。缺令牌 401，角色不足 403。路径 ID 为 UUID，时间为 UTC ISO 8601。列表沿用[分页约定](#搜索筛选与分页)，`skip=0`、`limit=100`，返回 `{data,count}`，`count` 为分页前匹配总数。非法参数、空白必填文本、未声明的请求字段返回 422。资源不存在返回 404。
+
+### 客服接口与权限矩阵
+
+| 方法与路径 | 输入与成功响应 | admin | operator |
+| --- | --- | --- | --- |
+| `GET /support/documents` | 可选 `kind`、`q` 和分页 → 200，文档摘要列表 | 查看 | 查看 |
+| `GET /support/documents/{document_id}` | 无请求体 → 200，文档全文 | 查看 | 查看 |
+| `POST /support/documents` | `kind, title, body` → 201，文档全文及分块数 | 创建 | 禁止 |
+| `PATCH /support/documents/{document_id}` | `expected_version` 和部分资料 → 200，更新后的全文及分块数 | 编辑 | 禁止 |
+| `DELETE /support/documents/{document_id}` | 查询参数 `expected_version` → 204，无响应体 | 删除 | 禁止 |
+| `POST /support/sessions` | `title` → 201，会话 | 为本人创建 | 同左 |
+| `GET /support/sessions` | 分页 → 200，会话列表 | 仅本人 | 仅本人 |
+| `GET /support/sessions/{session_id}/messages` | 分页 → 200，消息列表及历史引用 | 仅本人 | 仅本人 |
+| `POST /support/sessions/{session_id}/messages` | `Idempotency-Key`、`question`、可选 `product_id` → 200，一问一答 | 仅本人 | 仅本人 |
+
+文档管理写入用 `get_current_active_admin`，其余接口用 `CurrentUser`。两角色读写他人会话统一返回 404。前端 `/support` 仅显示本人会话，`/support/documents` 对运营只读。管理员也只能查看本人的对话。
+
+### 知识库管理示例
+
+管理员调用 `POST /api/v1/support/documents`。`kind` 限 `policy` 或 `faq`。标题 1～200 字符，正文 1～20000 字符，按[分块规则](schema.md#知识文档与分块)保存纯文本。示例政策只用于隔离测试。
+
+```json
+{
+  "kind": "policy",
+  "title": "发货时间",
+  "body": "普通订单付款后 48 小时内发货。预售商品按商品页标注的日期发货。"
+}
+```
+
+返回 201。详情和修改接口沿用同一结构，`chunk_count` 按当前版本实际分块数计算。
+
+```json
+{
+  "id": "81000000-0000-4000-8000-000000000001",
+  "kind": "policy",
+  "title": "发货时间",
+  "body": "普通订单付款后 48 小时内发货。预售商品按商品页标注的日期发货。",
+  "version": 1,
+  "chunk_count": 1,
+  "created_by": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "updated_by": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "created_at": "2026-12-20T09:00:00Z",
+  "updated_at": "2026-12-20T09:00:00Z"
+}
+```
+
+- `GET /support/documents?kind=policy&q=发货&limit=20` 按类型精确、标题或正文包含查询词筛选，`q` 沿用商品搜索的字面子串规则。每项为上述对象去掉 `body`。文档和会话均按 `updated_at DESC, id DESC` 排序。
+- `PATCH /support/documents/{document_id}` 例如 `{"expected_version":1,"title":"订单发货时间"}`。除必填正整数版本外，至少提供 `kind / title / body` 之一，省略保留，禁止 `null`。实际变更后返回 `version=2` 和新块数，无变化返回原文档。编辑成功时新版本已可检索。
+- `DELETE /support/documents/{document_id}?expected_version=2` 同步删除文档与分块。编辑或删除时版本过期返回 409，例如 `{"detail":"文档已更新，请刷新后重试"}`。不提供直接写块或指定索引内容的接口。
+
+### 创建会话与历史消息
+
+`POST /api/v1/support/sessions` 只接收 `{"title":"订单咨询"}`，标题去首尾空白后 1～100 字符。归属由登录账号决定。返回 201，`GET /support/sessions` 的 `data` 使用相同对象。
+
+```json
+{
+  "id": "82000000-0000-4000-8000-000000000001",
+  "title": "订单咨询",
+  "last_turn": 0,
+  "created_at": "2026-12-20T09:01:00Z",
+  "updated_at": "2026-12-20T09:01:00Z"
+}
+```
+
+`GET /support/sessions/{session_id}/messages?skip=0&limit=20` 按 `turn_no ASC`、同轮先 `user` 后 `assistant` 排序，`data` 每项是下例中的单条消息，`count` 按消息行计。新会话返回 `{"data":[],"count":0}`。历史引用展示回答时快照和时间，查实时资料须发起新问题。
+
+### 客服模型配置
+
+在项目根目录 `.env` 为后端预留以下配置。前端只显示服务端记录的模式标识 `provider`，它不代表本轮实际发起了外部调用。用户请求不能指定模型、凭证、提示词、角色、回答、引用或命中状态。
+
+| 配置项 | 契约 |
+| --- | --- |
+| `SUPPORT_LLM_PROVIDER` | `mock`（默认）或 `openai`。mock 离线按稳定排序选择足以覆盖问题的证据，仍查询真实库并执行全部校验，不需要网络、密钥或下载模型 |
+| `SUPPORT_LLM_BASE_URL` | 兼容服务的 HTTPS 基址，包含版本段（如 `https://llm.example.invalid/v1`），不含 `/chat/completions` |
+| `SUPPORT_LLM_API_KEY` | 只通过上游 `Authorization: Bearer <key>` 发送 |
+| `SUPPORT_LLM_MODEL` | 上游模型名，由服务端指定 |
+
+- `openai` 模式向 `{BASE_URL}/chat/completions` 发非流式 `POST`，传 `model`、`messages`、`stream=false`。系统消息限定只选择证据，用户消息只含脱敏后的当前问题与带编号候选。禁止发送用户令牌、成本、完整对话或无关业务资料。解析 `choices[0].message.content` 中的 JSON，例如 `{"evidence_ids":["E1"]}`。服务端按[防幻觉规则](schema.md#提问事务与防幻觉)重建答案与引用，模型无权写业务数据。
+- 幂等重放和无依据直接转人工均跳过上游配置检查。仅在需要调用 `openai` 时校验基址、密钥和模型名，缺配置或地址非法返回 503。连接失败、非成功响应或外层协议损坏返回 502，超过 15 秒总时限返回 504。错误只返回脱敏 `detail`，如 `{"detail":"客服模型响应超时，请稍后重试"}`。不切换 mock，不记录密钥、请求头或上游原文，未提交时可用原键重试。
+- 成功取得模型输出但选择了不存在的编号、夹带编造内容、拒答或不能证明结论，按业务转人工处理。检索依据不足时直接转人工，两者均为 200，持久化一轮。
+
+### 提问与引用示例
+
+`question` 必填，去首尾空白后 1～1000 字符。`product_id` 可省略或为 `null`，提供时限定商品 UUID。每个新问题使用新的 UUID 请求头 `Idempotency-Key`，缺失或格式错误返回 422。返回 `{question,answer}`，分别是落库后的两条消息。以下第一轮基于上文刚创建、尚未编辑的文档。
+
+```http
+POST /api/v1/support/sessions/82000000-0000-4000-8000-000000000001/messages
+Authorization: Bearer <user-jwt>
+Idempotency-Key: 83000000-0000-4000-8000-000000000001
+Content-Type: application/json
+
+{"question":"普通订单发货时间？"}
+```
+
+```json
+{
+  "question": {
+    "id": "84000000-0000-4000-8000-000000000001",
+    "turn_no": 1, "role": "user", "content": "普通订单发货时间？",
+    "product_id": null, "provider": null, "outcome": null, "citations": [],
+    "created_at": "2026-12-20T09:02:00Z"
+  },
+  "answer": {
+    "id": "84000000-0000-4000-8000-000000000002",
+    "turn_no": 1, "role": "assistant",
+    "content": "普通订单付款后 48 小时内发货。预售商品按商品页标注的日期发货。",
+    "product_id": null, "provider": "mock", "outcome": "answered",
+    "citations": [{
+      "source_type": "policy", "title": "发货时间",
+      "document_id": "81000000-0000-4000-8000-000000000001",
+      "document_version": 1, "chunk_id": "85000000-0000-4000-8000-000000000001",
+      "snippet": "普通订单付款后 48 小时内发货。预售商品按商品页标注的日期发货。"
+    }],
+    "created_at": "2026-12-20T09:02:01Z"
+  }
+}
+```
+
+第二轮以新键提交 `{"question":"这件商品的售价和可售库存是多少？","product_id":"44000000-0000-4000-8000-000000000008"}`。以下仅展示响应的 `answer` 对象。`answer.product_id` 固定为空，实际命中的商品 ID 位于引用中。商品片段由后台按命中时的原字段生成，金额单位沿用商品库。
+
+```json
+{
+  "id": "84000000-0000-4000-8000-000000000004",
+  "turn_no": 2, "role": "assistant", "content": "白瓷马克杯售价 26.90，可售库存 12 件，状态已上架。",
+  "product_id": null, "provider": "mock", "outcome": "answered",
+  "citations": [{
+    "source_type": "product", "title": "白瓷马克杯",
+    "product_id": "44000000-0000-4000-8000-000000000008",
+    "version": 6, "stock_updated_at": "2026-12-20T09:02:15Z",
+    "snippet": "name=白瓷马克杯，category=杯具，sale_price=26.90，available_stock=12，status=listed"
+  }],
+  "created_at": "2026-12-20T09:03:00Z"
+}
+```
+
+第三轮以新键提交 `{"question":"拆封后能无条件退货吗？"}`。库中只有发货规则，无退货依据。响应的 `answer` 如下。
+
+```json
+{
+  "id": "84000000-0000-4000-8000-000000000006",
+  "turn_no": 3, "role": "assistant",
+  "content": "知识库未覆盖，建议转人工客服",
+  "product_id": null, "provider": "mock", "outcome": "handoff",
+  "citations": [], "created_at": "2026-12-20T09:04:00Z"
+}
+```
+
+- 每个回答必返 `citations`。`answered` 返回 1～5 项实际采用的证据，`source_type=faq` 的字段与 `policy` 相同。`handoff` 只返回上述固定文案和空数组。商品不存在、同名歧义、仅部分问题有依据或引用失效，均不得补造价格、库存或售后规则。
+- 同会话用相同请求键重发相同问题及商品限定时，返回原 200，消息 ID、轮次、引用和时间均不变。同键换内容或并发时其他提问已先提交返回 409。客户端先刷新历史再决定是否续问。不同会话的请求键彼此独立。
+
+## 模块 9 · 经营数据看板
+
+### 看板接口与权限矩阵
+
+首页 `/` 沿用现有登录守卫。管理员和运营查看相同的团队汇总，仅提供以下只读接口。两者都不返回提问原文、引用片段、用户身份、成本或上游凭证。
+
+| 方法与路径 | 输入与成功响应 | admin | operator |
+| --- | --- | --- | --- |
+| `GET /dashboard/summary` | 无参数 → 200，全库当前汇总 | 查看 | 查看 |
+| `GET /dashboard/order-trend` | 可选 `days=7` 或 `days=30` → 200，按日订单量和有效 GMV | 查看 | 查看 |
+
+每次请求从数据库[实时聚合](schema.md#实时汇总口径)，`as_of` 为本次快照时间。两次请求可能读取不同快照。`days` 只影响趋势，不改变汇总。下列示例假定同一时刻的隔离库中只有 5 笔订单，不能用作接口默认值或故障回退。数据库查询失败返回 5xx 和脱敏 `detail`，页面显示加载失败并可重试。
+
+### 经营汇总示例
+
+```http
+GET /api/v1/dashboard/summary
+Authorization: Bearer <user-jwt>
+```
+
+```json
+{
+  "as_of": "2026-12-20T10:00:00Z",
+  "products_by_status": {
+    "pending_review": 2, "approved": 1, "rejected": 0, "listed": 3, "delisted": 1
+  },
+  "comparison_provider": "mock",
+  "comparison_alert_count": 1,
+  "order_count": 5,
+  "effective_gmv": "100.00",
+  "low_stock_alert_count": 2,
+  "listing": {"succeeded": 2, "failed": 1, "success_rate_pct": "66.67"},
+  "rpa": {"succeeded": 1, "failed": 1, "success_rate_pct": "50.00"},
+  "support": {
+    "question_count": 3, "answered_count": 2, "handoff_count": 1,
+    "hit_rate_pct": "66.67", "handoff_rate_pct": "33.33"
+  }
+}
+```
+
+- `comparison_alert_count` 为当前比价来源触发竞品低价预警的商品数。`low_stock_alert_count` 包括已确认但尚未解决的低库存告警。
+- `order_count` 含待付款和已取消订单。`effective_gmv` 仅合计当前已付款、已发货和已完成的订单总额，金额与商品库同币种。
+- 两类任务各以当前成功数除以成功与失败数之和。`hit_rate_pct`、`handoff_rate_pct` 分别为有据回答数、建议转人工数占全部已提交提问的百分比。`*_pct` 使用两位小数字符串，前端另加百分号。分母为 0 时返回 `null`，显示「—」。空库仍返回全部字段，各计数为 0、金额为 `"0.00"`。
+
+### 订单趋势示例
+
+```http
+GET /api/v1/dashboard/order-trend?days=7
+Authorization: Bearer <user-jwt>
+```
+
+`days` 默认为 7，仅允许整数 7 或 30，其他值如 `days=14` 返回 422。近 30 天请求为 `GET /api/v1/dashboard/order-trend?days=30`。响应固定包含 7 或 30 个 UTC 自然日，含今天，按下单日升序。`start_date` 包含在内，今天截至 `as_of`（不含该时刻），`date` 直接用作横轴，不再按浏览器时区换日。
+
+```json
+{
+  "as_of": "2026-12-20T10:00:00Z",
+  "timezone": "UTC",
+  "days": 7,
+  "start_date": "2026-12-14",
+  "data": [
+    {"date": "2026-12-14", "order_count": 2, "effective_gmv": "59.80"},
+    {"date": "2026-12-15", "order_count": 0, "effective_gmv": "0.00"},
+    {"date": "2026-12-16", "order_count": 1, "effective_gmv": "26.90"},
+    {"date": "2026-12-17", "order_count": 0, "effective_gmv": "0.00"},
+    {"date": "2026-12-18", "order_count": 0, "effective_gmv": "0.00"},
+    {"date": "2026-12-19", "order_count": 1, "effective_gmv": "0.00"},
+    {"date": "2026-12-20", "order_count": 1, "effective_gmv": "13.30"}
+  ]
+}
+```
+
+示例中 14 日一笔已付款、一笔待付款，16 日一笔已发货，19 日一笔已取消，20 日一笔已完成。19 日有单无有效销售额，15 日则无订单。若 14 日的已付款订单之后取消，重查时 14 日仍有 2 单，销售额变为 `"0.00"`，全库有效 GMV 变为 `"40.20"`。
