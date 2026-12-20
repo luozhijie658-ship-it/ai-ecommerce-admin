@@ -3,7 +3,7 @@ import { type FormEvent, useState } from "react"
 import { toast } from "sonner"
 import {
   SelectionService,
-  type TaskCreate,
+  type app__api__routes__selection__TaskCreate as TaskCreate,
   type TaskPublic,
   type TaskUpdate,
 } from "@/client"

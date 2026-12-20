@@ -1,12 +1,15 @@
 import {
+  Bot,
   Briefcase,
   ChartNoAxesCombined,
   ClipboardCheck,
   Home,
   Package,
   ScanSearch,
+  ShoppingBag,
   Store,
   Users,
+  Warehouse,
 } from "lucide-react"
 
 import { SidebarAppearance } from "@/components/Common/Appearance"
@@ -28,6 +31,9 @@ const baseItems: Item[] = [
   { icon: ChartNoAxesCombined, title: "自动比价", path: "/comparison" },
   { icon: ClipboardCheck, title: "人工审核", path: "/reviews" },
   { icon: Store, title: "自动上架", path: "/listing" },
+  { icon: Bot, title: "影刀 RPA", path: "/rpa" },
+  { icon: Warehouse, title: "库存管理", path: "/inventory" },
+  { icon: ShoppingBag, title: "订单管理", path: "/orders" },
   { icon: Briefcase, title: "Items", path: "/items" },
 ]
 

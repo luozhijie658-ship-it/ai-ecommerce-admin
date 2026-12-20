@@ -69,6 +69,8 @@ export function productError(error: unknown): string {
       case 404:
         return "商品不存在或已被删除，请刷新列表。"
       case 409:
+        if (error.response.data?.detail === "商品存在订单历史，不能删除")
+          return "商品存在订单历史，不能删除。即使订单已取消，也需保留商品记录。"
         return typeof error.response.data?.detail === "string" &&
           /[\u4e00-\u9fff]/.test(error.response.data.detail)
           ? error.response.data.detail

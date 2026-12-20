@@ -16,10 +16,13 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutComparisonRouteImport } from './routes/_layout/comparison'
+import { Route as LayoutInventoryRouteImport } from './routes/_layout/inventory'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
 import { Route as LayoutListingRouteImport } from './routes/_layout/listing'
+import { Route as LayoutOrdersRouteImport } from './routes/_layout/orders'
 import { Route as LayoutProductsRouteImport } from './routes/_layout/products'
 import { Route as LayoutReviewsRouteImport } from './routes/_layout/reviews'
+import { Route as LayoutRpaRouteImport } from './routes/_layout/rpa'
 import { Route as LayoutSelectionRouteImport } from './routes/_layout/selection'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 
@@ -57,6 +60,11 @@ const LayoutComparisonRoute = LayoutComparisonRouteImport.update({
   path: '/comparison',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutInventoryRoute = LayoutInventoryRouteImport.update({
+  id: '/inventory',
+  path: '/inventory',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutItemsRoute = LayoutItemsRouteImport.update({
   id: '/items',
   path: '/items',
@@ -67,6 +75,11 @@ const LayoutListingRoute = LayoutListingRouteImport.update({
   path: '/listing',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutOrdersRoute = LayoutOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutProductsRoute = LayoutProductsRouteImport.update({
   id: '/products',
   path: '/products',
@@ -75,6 +88,11 @@ const LayoutProductsRoute = LayoutProductsRouteImport.update({
 const LayoutReviewsRoute = LayoutReviewsRouteImport.update({
   id: '/reviews',
   path: '/reviews',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutRpaRoute = LayoutRpaRouteImport.update({
+  id: '/rpa',
+  path: '/rpa',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutSelectionRoute = LayoutSelectionRouteImport.update({
@@ -95,10 +113,13 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/admin': typeof LayoutAdminRoute
   '/comparison': typeof LayoutComparisonRoute
+  '/inventory': typeof LayoutInventoryRoute
   '/items': typeof LayoutItemsRoute
   '/listing': typeof LayoutListingRoute
+  '/orders': typeof LayoutOrdersRoute
   '/products': typeof LayoutProductsRoute
   '/reviews': typeof LayoutReviewsRoute
+  '/rpa': typeof LayoutRpaRoute
   '/selection': typeof LayoutSelectionRoute
   '/settings': typeof LayoutSettingsRoute
 }
@@ -108,10 +129,13 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/admin': typeof LayoutAdminRoute
   '/comparison': typeof LayoutComparisonRoute
+  '/inventory': typeof LayoutInventoryRoute
   '/items': typeof LayoutItemsRoute
   '/listing': typeof LayoutListingRoute
+  '/orders': typeof LayoutOrdersRoute
   '/products': typeof LayoutProductsRoute
   '/reviews': typeof LayoutReviewsRoute
+  '/rpa': typeof LayoutRpaRoute
   '/selection': typeof LayoutSelectionRoute
   '/settings': typeof LayoutSettingsRoute
   '/': typeof LayoutIndexRoute
@@ -124,10 +148,13 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_layout/admin': typeof LayoutAdminRoute
   '/_layout/comparison': typeof LayoutComparisonRoute
+  '/_layout/inventory': typeof LayoutInventoryRoute
   '/_layout/items': typeof LayoutItemsRoute
   '/_layout/listing': typeof LayoutListingRoute
+  '/_layout/orders': typeof LayoutOrdersRoute
   '/_layout/products': typeof LayoutProductsRoute
   '/_layout/reviews': typeof LayoutReviewsRoute
+  '/_layout/rpa': typeof LayoutRpaRoute
   '/_layout/selection': typeof LayoutSelectionRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/': typeof LayoutIndexRoute
@@ -141,10 +168,13 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/admin'
     | '/comparison'
+    | '/inventory'
     | '/items'
     | '/listing'
+    | '/orders'
     | '/products'
     | '/reviews'
+    | '/rpa'
     | '/selection'
     | '/settings'
   fileRoutesByTo: FileRoutesByTo
@@ -154,10 +184,13 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/admin'
     | '/comparison'
+    | '/inventory'
     | '/items'
     | '/listing'
+    | '/orders'
     | '/products'
     | '/reviews'
+    | '/rpa'
     | '/selection'
     | '/settings'
     | '/'
@@ -169,10 +202,13 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_layout/admin'
     | '/_layout/comparison'
+    | '/_layout/inventory'
     | '/_layout/items'
     | '/_layout/listing'
+    | '/_layout/orders'
     | '/_layout/products'
     | '/_layout/reviews'
+    | '/_layout/rpa'
     | '/_layout/selection'
     | '/_layout/settings'
     | '/_layout/'
@@ -236,6 +272,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutComparisonRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/inventory': {
+      id: '/_layout/inventory'
+      path: '/inventory'
+      fullPath: '/inventory'
+      preLoaderRoute: typeof LayoutInventoryRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/items': {
       id: '/_layout/items'
       path: '/items'
@@ -250,6 +293,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutListingRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/orders': {
+      id: '/_layout/orders'
+      path: '/orders'
+      fullPath: '/orders'
+      preLoaderRoute: typeof LayoutOrdersRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/products': {
       id: '/_layout/products'
       path: '/products'
@@ -262,6 +312,13 @@ declare module '@tanstack/react-router' {
       path: '/reviews'
       fullPath: '/reviews'
       preLoaderRoute: typeof LayoutReviewsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/rpa': {
+      id: '/_layout/rpa'
+      path: '/rpa'
+      fullPath: '/rpa'
+      preLoaderRoute: typeof LayoutRpaRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/selection': {
@@ -284,10 +341,13 @@ declare module '@tanstack/react-router' {
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
   LayoutComparisonRoute: typeof LayoutComparisonRoute
+  LayoutInventoryRoute: typeof LayoutInventoryRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
   LayoutListingRoute: typeof LayoutListingRoute
+  LayoutOrdersRoute: typeof LayoutOrdersRoute
   LayoutProductsRoute: typeof LayoutProductsRoute
   LayoutReviewsRoute: typeof LayoutReviewsRoute
+  LayoutRpaRoute: typeof LayoutRpaRoute
   LayoutSelectionRoute: typeof LayoutSelectionRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
@@ -296,10 +356,13 @@ interface LayoutRouteChildren {
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
   LayoutComparisonRoute: LayoutComparisonRoute,
+  LayoutInventoryRoute: LayoutInventoryRoute,
   LayoutItemsRoute: LayoutItemsRoute,
   LayoutListingRoute: LayoutListingRoute,
+  LayoutOrdersRoute: LayoutOrdersRoute,
   LayoutProductsRoute: LayoutProductsRoute,
   LayoutReviewsRoute: LayoutReviewsRoute,
+  LayoutRpaRoute: LayoutRpaRoute,
   LayoutSelectionRoute: LayoutSelectionRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutIndexRoute: LayoutIndexRoute,

@@ -75,7 +75,7 @@ def wait_http(url: str) -> None:
 
 def run_worker() -> None:
     # Inject one deterministic platform rejection inside this test process only.
-    from app import listing_adapters, worker
+    from app import listing_adapters, rpa_worker, worker
 
     adapter = listing_adapters.MockAdapter
     publish = adapter.publish
@@ -86,6 +86,19 @@ def run_worker() -> None:
         return publish(self, payload, merchant_sku, idempotency_key)
 
     adapter.publish = publish_once
+    # Exercise the real RPA claim / failure / retry flow with a named test product.
+    execute = rpa_worker._execute
+
+    def execute_once(bind, job, fault, clock):
+        if (
+            job.scenario == "listing_form"
+            and job.attempt_no == 1
+            and job.payload["products"][0]["name"].startswith("E2E影刀重试-")
+        ):
+            fault = "fail"
+        execute(bind, job, fault, clock)
+
+    rpa_worker._execute = execute_once
     worker.main()
 
 
@@ -138,6 +151,9 @@ def main() -> int:
             MAILPIT_HOST=mailbox,
             COMPARISON_PROVIDER="mock",
             LISTING_PROVIDER="mock",
+            RPA_EXECUTOR="mock",
+            RPA_EXPORT_ROOT=str(temp / "rpa-exports"),
+            PLAYWRIGHT_RPA_FAILURE="1",
             FRONTEND_HOST=web,
             VITE_API_URL=api,
             PLAYWRIGHT_BASE_URL=web,

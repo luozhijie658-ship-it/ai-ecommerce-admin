@@ -5,6 +5,128 @@ export type ClientOptions = {
 };
 
 /**
+ * AlertPublic
+ */
+export type AlertPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Product Id
+     */
+    product_id: string | null;
+    /**
+     * Product Ref
+     */
+    product_ref: string;
+    /**
+     * Threshold
+     */
+    threshold: number;
+    /**
+     * Stock At Trigger
+     */
+    stock_at_trigger: number;
+    /**
+     * Status
+     */
+    status: 'open' | 'acknowledged' | 'resolved';
+    /**
+     * Triggered At
+     */
+    triggered_at: string;
+    /**
+     * Acknowledged At
+     */
+    acknowledged_at: string | null;
+    /**
+     * Acknowledged By
+     */
+    acknowledged_by: string | null;
+    /**
+     * Resolved At
+     */
+    resolved_at: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * Attempt
+ */
+export type Attempt = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Task Id
+     */
+    task_id: string;
+    /**
+     * Attempt No
+     */
+    attempt_no: number;
+    /**
+     * Provider
+     */
+    provider: 'mock' | 'yingdao';
+    /**
+     * Status
+     */
+    status: 'queued' | 'dispatched' | 'running' | 'succeeded' | 'failed';
+    /**
+     * Executor Id
+     */
+    executor_id: string | null;
+    /**
+     * Device Id
+     */
+    device_id: string | null;
+    /**
+     * Callback Id
+     */
+    callback_id: string | null;
+    /**
+     * Dispatched At
+     */
+    dispatched_at: string | null;
+    /**
+     * Started At
+     */
+    started_at: string | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number | null;
+    /**
+     * Result
+     */
+    result: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Error Code
+     */
+    error_code: string | null;
+    /**
+     * Error Detail
+     */
+    error_detail: string | null;
+    /**
+     * Export File Path
+     */
+    export_file_path: string | null;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -32,6 +154,57 @@ export type Body_login_login_access_token = {
      * Client Secret
      */
     client_secret?: string | null;
+};
+
+/**
+ * Callback
+ */
+export type Callback = {
+    /**
+     * Callback Id
+     */
+    callback_id: string;
+    /**
+     * Attempt No
+     */
+    attempt_no: number;
+    /**
+     * Status
+     */
+    status: 'running' | 'succeeded' | 'failed';
+    /**
+     * Executor Id
+     */
+    executor_id?: string | null;
+    /**
+     * Device Id
+     */
+    device_id?: string | null;
+    result?: Receipt | null;
+    /**
+     * Error Code
+     */
+    error_code?: string | null;
+    /**
+     * Error Detail
+     */
+    error_detail?: string | null;
+    /**
+     * Started At
+     */
+    started_at?: string | null;
+    /**
+     * Finished At
+     */
+    finished_at?: string | null;
+    /**
+     * Duration Ms
+     */
+    duration_ms?: number | null;
+    /**
+     * Export File Path
+     */
+    export_file_path?: string | null;
 };
 
 /**
@@ -267,6 +440,52 @@ export type ComparisonSummary = {
 };
 
 /**
+ * Count
+ */
+export type Count = {
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Counted Stock
+     */
+    counted_stock: number;
+};
+
+/**
+ * Dispatch
+ */
+export type Dispatch = {
+    /**
+     * Task Id
+     */
+    task_id: string;
+    /**
+     * Attempt No
+     */
+    attempt_no: number;
+    /**
+     * Scenario
+     */
+    scenario: string;
+    /**
+     * Payload
+     */
+    payload: {
+        [key: string]: unknown;
+    };
+    /**
+     * Lease Until
+     */
+    lease_until: string;
+    /**
+     * Callback Url
+     */
+    callback_url: string;
+};
+
+/**
  * HTTPValidationError
  */
 export type HTTPValidationError = {
@@ -331,6 +550,58 @@ export type HistoryEntry = {
 };
 
 /**
+ * Inbound
+ */
+export type Inbound = {
+    /**
+     * Note
+     */
+    note?: string | null;
+    /**
+     * Quantity
+     */
+    quantity: number;
+};
+
+/**
+ * IssuedToken
+ */
+export type IssuedToken = {
+    /**
+     * Token Id
+     */
+    token_id: string;
+    /**
+     * Scopes
+     */
+    scopes: Array<'pull' | 'callback'>;
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Expires At
+     */
+    expires_at: string | null;
+    /**
+     * Created By
+     */
+    created_by: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Last Used At
+     */
+    last_used_at: string | null;
+    /**
+     * Token
+     */
+    token: string;
+};
+
+/**
  * ItemCreate
  */
 export type ItemCreate = {
@@ -342,32 +613,6 @@ export type ItemCreate = {
      * Description
      */
     description?: string | null;
-};
-
-/**
- * ItemPublic
- */
-export type ItemPublic = {
-    /**
-     * Title
-     */
-    title: string;
-    /**
-     * Description
-     */
-    description?: string | null;
-    /**
-     * Id
-     */
-    id: string;
-    /**
-     * Owner Id
-     */
-    owner_id: string;
-    /**
-     * Created At
-     */
-    created_at?: string | null;
 };
 
 /**
@@ -391,7 +636,7 @@ export type ItemsPublic = {
     /**
      * Data
      */
-    data: Array<ItemPublic>;
+    data: Array<app__models__ItemPublic>;
     /**
      * Count
      */
@@ -502,6 +747,54 @@ export type ListingPage_ListingTaskPublic_ = {
      * Count
      */
     count: number;
+};
+
+/**
+ * ListingPayload
+ */
+export type ListingPayload = {
+    /**
+     * Schema Version
+     */
+    schema_version: number;
+    /**
+     * Platform
+     */
+    platform: 'taobao' | 'pinduoduo' | 'jd' | '1688';
+    /**
+     * Products
+     */
+    products: Array<ListingProduct>;
+};
+
+/**
+ * ListingProduct
+ */
+export type ListingProduct = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Product Version
+     */
+    product_version: number;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Category
+     */
+    category?: string | null;
+    /**
+     * Image Url
+     */
+    image_url?: string | null;
+    /**
+     * Sale Price
+     */
+    sale_price?: number | string | null;
 };
 
 /**
@@ -637,6 +930,60 @@ export type ListingTaskPublic = {
 };
 
 /**
+ * LogPublic
+ */
+export type LogPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Product Id
+     */
+    product_id: string | null;
+    /**
+     * Product Ref
+     */
+    product_ref: string;
+    /**
+     * Order Id
+     */
+    order_id: string | null;
+    /**
+     * Kind
+     */
+    kind: 'inbound' | 'count_adjustment' | 'order_created' | 'order_canceled';
+    /**
+     * Delta
+     */
+    delta: number;
+    /**
+     * Quantity Before
+     */
+    quantity_before: number;
+    /**
+     * Quantity After
+     */
+    quantity_after: number;
+    /**
+     * Operation Key
+     */
+    operation_key: string;
+    /**
+     * Note
+     */
+    note: string | null;
+    /**
+     * Actor Id
+     */
+    actor_id: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
  * Message
  */
 export type Message = {
@@ -658,6 +1005,286 @@ export type NewPassword = {
      * New Password
      */
     new_password: string;
+};
+
+/**
+ * OrderCreate
+ */
+export type OrderCreate = {
+    /**
+     * Source
+     */
+    source: 'manual' | 'external_sync';
+    /**
+     * External Order Id
+     */
+    external_order_id?: string | null;
+    /**
+     * Items
+     */
+    items: Array<OrderLine>;
+};
+
+/**
+ * OrderDetail
+ */
+export type OrderDetail = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Order No
+     */
+    order_no: string;
+    /**
+     * Source
+     */
+    source: 'manual' | 'external_sync';
+    /**
+     * External Order Id
+     */
+    external_order_id: string | null;
+    /**
+     * Status
+     */
+    status: 'pending' | 'paid' | 'shipped' | 'completed' | 'canceled';
+    /**
+     * Total Amount
+     */
+    total_amount: string;
+    /**
+     * Requested By
+     */
+    requested_by: string | null;
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Paid At
+     */
+    paid_at: string | null;
+    /**
+     * Shipped At
+     */
+    shipped_at: string | null;
+    /**
+     * Completed At
+     */
+    completed_at: string | null;
+    /**
+     * Canceled At
+     */
+    canceled_at: string | null;
+    /**
+     * Items
+     */
+    items: Array<app__orders__ItemPublic>;
+    /**
+     * Inventory Logs
+     */
+    inventory_logs: Array<LogPublic>;
+};
+
+/**
+ * OrderLine
+ */
+export type OrderLine = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Quantity
+     */
+    quantity: number;
+};
+
+/**
+ * OrderPublic
+ */
+export type OrderPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Order No
+     */
+    order_no: string;
+    /**
+     * Source
+     */
+    source: 'manual' | 'external_sync';
+    /**
+     * External Order Id
+     */
+    external_order_id: string | null;
+    /**
+     * Status
+     */
+    status: 'pending' | 'paid' | 'shipped' | 'completed' | 'canceled';
+    /**
+     * Total Amount
+     */
+    total_amount: string;
+    /**
+     * Requested By
+     */
+    requested_by: string | null;
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Paid At
+     */
+    paid_at: string | null;
+    /**
+     * Shipped At
+     */
+    shipped_at: string | null;
+    /**
+     * Completed At
+     */
+    completed_at: string | null;
+    /**
+     * Canceled At
+     */
+    canceled_at: string | null;
+};
+
+/**
+ * OrderTransition
+ */
+export type OrderTransition = {
+    /**
+     * Status
+     */
+    status: 'pending' | 'paid' | 'shipped' | 'completed' | 'canceled';
+    /**
+     * Expected Status
+     */
+    expected_status?: 'pending' | 'paid' | 'shipped' | 'completed' | 'canceled' | null;
+    /**
+     * Expected Version
+     */
+    expected_version?: number | null;
+};
+
+/**
+ * Page[AlertPublic]
+ */
+export type Page_AlertPublic_ = {
+    /**
+     * Data
+     */
+    data: Array<AlertPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * Page[Attempt]
+ */
+export type Page_Attempt_ = {
+    /**
+     * Data
+     */
+    data: Array<Attempt>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * Page[Dispatch]
+ */
+export type Page_Dispatch_ = {
+    /**
+     * Data
+     */
+    data: Array<Dispatch>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * Page[LogPublic]
+ */
+export type Page_LogPublic_ = {
+    /**
+     * Data
+     */
+    data: Array<LogPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * Page[OrderPublic]
+ */
+export type Page_OrderPublic_ = {
+    /**
+     * Data
+     */
+    data: Array<OrderPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * Page[StockPublic]
+ */
+export type Page_StockPublic_ = {
+    /**
+     * Data
+     */
+    data: Array<StockPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * Page[Summary]
+ */
+export type Page_Summary_ = {
+    /**
+     * Data
+     */
+    data: Array<Summary>;
+    /**
+     * Count
+     */
+    count: number;
 };
 
 /**
@@ -802,6 +1429,20 @@ export type ProductPublic = {
 };
 
 /**
+ * ProductReceipt
+ */
+export type ProductReceipt = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Status
+     */
+    status: 'submitted' | 'succeeded';
+};
+
+/**
  * ProductStatus
  */
 export type ProductStatus = 'pending_review' | 'approved' | 'rejected' | 'listed' | 'delisted';
@@ -858,6 +1499,24 @@ export type ProductsPublic = {
 };
 
 /**
+ * Pull
+ */
+export type Pull = {
+    /**
+     * Executor Id
+     */
+    executor_id: string;
+    /**
+     * Device Id
+     */
+    device_id?: string | null;
+    /**
+     * Limit
+     */
+    limit?: number;
+};
+
+/**
  * QueueEntry
  */
 export type QueueEntry = {
@@ -890,20 +1549,6 @@ export type QueueEntry = {
      */
     submitted_at: string;
     comparison: ComparisonOverview;
-};
-
-/**
- * Queued
- */
-export type Queued = {
-    /**
-     * Run Id
-     */
-    run_id: string;
-    /**
-     * Status
-     */
-    status?: 'queued';
 };
 
 /**
@@ -942,6 +1587,63 @@ export type QuotePublic = {
      * Error
      */
     error: string | null;
+};
+
+/**
+ * Receipt
+ */
+export type Receipt = {
+    /**
+     * Submitted Count
+     */
+    submitted_count?: number | null;
+    /**
+     * Products
+     */
+    products?: Array<ProductReceipt> | null;
+    /**
+     * Row Count
+     */
+    row_count?: number | null;
+};
+
+/**
+ * ReportFilters
+ */
+export type ReportFilters = {
+    /**
+     * From
+     */
+    from?: string | null;
+    /**
+     * To
+     */
+    to?: string | null;
+};
+
+/**
+ * ReportPayload
+ */
+export type ReportPayload = {
+    /**
+     * Report Type
+     */
+    report_type: 'sales';
+    /**
+     * Format
+     */
+    format: 'csv' | 'xlsx';
+    filters?: ReportFilters;
+};
+
+/**
+ * Retry
+ */
+export type Retry = {
+    /**
+     * Failed Attempt No
+     */
+    failed_attempt_no: number;
 };
 
 /**
@@ -1186,6 +1888,69 @@ export type SelectionRunPublic = {
 };
 
 /**
+ * StockChange
+ */
+export type StockChange = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Product Name
+     */
+    product_name: string;
+    /**
+     * Available Stock
+     */
+    available_stock: number;
+    /**
+     * Low Stock Threshold
+     */
+    low_stock_threshold: number;
+    /**
+     * Low Stock
+     */
+    low_stock: boolean;
+    /**
+     * Stock Updated At
+     */
+    stock_updated_at: string;
+    alert: AlertPublic | null;
+    inventory_log: LogPublic | null;
+};
+
+/**
+ * StockPublic
+ */
+export type StockPublic = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Product Name
+     */
+    product_name: string;
+    /**
+     * Available Stock
+     */
+    available_stock: number;
+    /**
+     * Low Stock Threshold
+     */
+    low_stock_threshold: number;
+    /**
+     * Low Stock
+     */
+    low_stock: boolean;
+    /**
+     * Stock Updated At
+     */
+    stock_updated_at: string;
+    alert: AlertPublic | null;
+};
+
+/**
  * SubmittedReview
  */
 export type SubmittedReview = {
@@ -1205,6 +1970,78 @@ export type SubmittedReview = {
      * Queue Id
      */
     queue_id: string;
+};
+
+/**
+ * Summary
+ */
+export type Summary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Scenario
+     */
+    scenario: 'listing_form' | 'report_export';
+    /**
+     * Provider
+     */
+    provider: 'mock' | 'yingdao';
+    /**
+     * Status
+     */
+    status: 'queued' | 'dispatched' | 'running' | 'succeeded' | 'failed';
+    /**
+     * Attempt No
+     */
+    attempt_no: number;
+    /**
+     * Max Retries
+     */
+    max_retries: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Dispatched At
+     */
+    dispatched_at: string | null;
+    /**
+     * Started At
+     */
+    started_at: string | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Lease Until
+     */
+    lease_until: string | null;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number | null;
+    /**
+     * Error Code
+     */
+    error_code: string | null;
+    /**
+     * Error Detail
+     */
+    error_detail: string | null;
+    /**
+     * Result
+     */
+    result: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Download Url
+     */
+    download_url?: string | null;
 };
 
 /**
@@ -1280,33 +2117,106 @@ export type TargetsPublic = {
 };
 
 /**
- * TaskCreate
+ * TaskDetail
  */
-export type TaskCreate = {
+export type TaskDetail = {
     /**
-     * Name
+     * Id
      */
-    name: string;
+    id: string;
+    /**
+     * Scenario
+     */
+    scenario: 'listing_form' | 'report_export';
     /**
      * Provider
      */
-    provider?: 'mock' | 'real';
+    provider: 'mock' | 'yingdao';
     /**
-     * Category
+     * Status
      */
-    category?: string | null;
+    status: 'queued' | 'dispatched' | 'running' | 'succeeded' | 'failed';
     /**
-     * Fetch Limit
+     * Attempt No
      */
-    fetch_limit?: number;
+    attempt_no: number;
     /**
-     * Enabled
+     * Max Retries
      */
-    enabled?: boolean;
+    max_retries: number;
     /**
-     * Interval Minutes
+     * Created At
      */
-    interval_minutes?: number | null;
+    created_at: string;
+    /**
+     * Dispatched At
+     */
+    dispatched_at: string | null;
+    /**
+     * Started At
+     */
+    started_at: string | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Lease Until
+     */
+    lease_until: string | null;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number | null;
+    /**
+     * Error Code
+     */
+    error_code: string | null;
+    /**
+     * Error Detail
+     */
+    error_detail: string | null;
+    /**
+     * Result
+     */
+    result: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Download Url
+     */
+    download_url?: string | null;
+    /**
+     * Payload
+     */
+    payload: {
+        [key: string]: unknown;
+    };
+    /**
+     * Payload Hash
+     */
+    payload_hash: string;
+    /**
+     * Requested By
+     */
+    requested_by: string | null;
+    /**
+     * Queued At
+     */
+    queued_at: string | null;
+    /**
+     * Last Heartbeat At
+     */
+    last_heartbeat_at: string | null;
+    /**
+     * Next Retry At
+     */
+    next_retry_at: string | null;
+    /**
+     * Export File Path
+     */
+    export_file_path: string | null;
+    current_attempt: Attempt;
 };
 
 /**
@@ -1390,6 +2300,16 @@ export type TaskUpdate = {
 };
 
 /**
+ * Threshold
+ */
+export type Threshold = {
+    /**
+     * Threshold
+     */
+    threshold: number;
+};
+
+/**
  * Token
  */
 export type Token = {
@@ -1401,6 +2321,72 @@ export type Token = {
      * Token Type
      */
     token_type?: string;
+};
+
+/**
+ * TokenInfo
+ */
+export type TokenInfo = {
+    /**
+     * Token Id
+     */
+    token_id: string;
+    /**
+     * Scopes
+     */
+    scopes: Array<'pull' | 'callback'>;
+    /**
+     * Active
+     */
+    active: boolean;
+    /**
+     * Expires At
+     */
+    expires_at: string | null;
+    /**
+     * Created By
+     */
+    created_by: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Last Used At
+     */
+    last_used_at: string | null;
+};
+
+/**
+ * TokenPage
+ */
+export type TokenPage = {
+    /**
+     * Data
+     */
+    data: Array<TokenInfo>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * TokenRequest
+ */
+export type TokenRequest = {
+    /**
+     * Scopes
+     */
+    scopes?: Array<'pull' | 'callback'> | null;
+    /**
+     * Expires At
+     */
+    expires_at?: string | null;
+    /**
+     * Rotate Token Id
+     */
+    rotate_token_id?: string | null;
 };
 
 /**
@@ -1549,6 +2535,142 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * Queued
+ */
+export type app__api__automation__Queued = {
+    /**
+     * Run Id
+     */
+    run_id: string;
+    /**
+     * Status
+     */
+    status?: 'queued';
+};
+
+/**
+ * Queued
+ */
+export type app__api__routes__rpa__Queued = {
+    /**
+     * Task Id
+     */
+    task_id: string;
+    /**
+     * Attempt No
+     */
+    attempt_no: number;
+    /**
+     * Status
+     */
+    status?: 'queued';
+};
+
+/**
+ * TaskCreate
+ */
+export type app__api__routes__selection__TaskCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Provider
+     */
+    provider?: 'mock' | 'real';
+    /**
+     * Category
+     */
+    category?: string | null;
+    /**
+     * Fetch Limit
+     */
+    fetch_limit?: number;
+    /**
+     * Enabled
+     */
+    enabled?: boolean;
+    /**
+     * Interval Minutes
+     */
+    interval_minutes?: number | null;
+};
+
+/**
+ * ItemPublic
+ */
+export type app__models__ItemPublic = {
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Owner Id
+     */
+    owner_id: string;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+};
+
+/**
+ * ItemPublic
+ */
+export type app__orders__ItemPublic = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Product Name
+     */
+    product_name: string;
+    /**
+     * Unit Price
+     */
+    unit_price: string;
+    /**
+     * Quantity
+     */
+    quantity: number;
+    /**
+     * Line Total
+     */
+    line_total: string;
+};
+
+/**
+ * TaskCreate
+ */
+export type app__rpa__TaskCreate = {
+    /**
+     * Scenario
+     */
+    scenario: 'listing_form' | 'report_export';
+    /**
+     * Provider
+     */
+    provider?: 'mock' | 'yingdao' | null;
+    /**
+     * Max Retries
+     */
+    max_retries?: number;
+    /**
+     * Payload
+     */
+    payload: ListingPayload | ReportPayload;
 };
 
 export type loginLoginAccessTokenData = {
@@ -2010,7 +3132,7 @@ export type itemsCreateItemResponses = {
     /**
      * Successful Response
      */
-    200: ItemPublic;
+    200: app__models__ItemPublic;
 };
 
 export type itemsCreateItemResponse = itemsCreateItemResponses[keyof itemsCreateItemResponses];
@@ -2070,7 +3192,7 @@ export type itemsReadItemResponses = {
     /**
      * Successful Response
      */
-    200: ItemPublic;
+    200: app__models__ItemPublic;
 };
 
 export type itemsReadItemResponse = itemsReadItemResponses[keyof itemsReadItemResponses];
@@ -2100,7 +3222,7 @@ export type itemsUpdateItemResponses = {
     /**
      * Successful Response
      */
-    200: ItemPublic;
+    200: app__models__ItemPublic;
 };
 
 export type itemsUpdateItemResponse = itemsUpdateItemResponses[keyof itemsUpdateItemResponses];
@@ -2368,7 +3490,7 @@ export type selectionReadTasksResponses = {
 export type selectionReadTasksResponse = selectionReadTasksResponses[keyof selectionReadTasksResponses];
 
 export type selectionCreateTaskData = {
-    body: TaskCreate;
+    body: app__api__routes__selection__TaskCreate;
     path?: never;
     query?: never;
     url: '/api/v1/selection/tasks/';
@@ -2447,7 +3569,7 @@ export type selectionSubmitRunResponses = {
     /**
      * Successful Response
      */
-    202: Queued;
+    202: app__api__automation__Queued;
 };
 
 export type selectionSubmitRunResponse = selectionSubmitRunResponses[keyof selectionSubmitRunResponses];
@@ -2752,7 +3874,7 @@ export type comparisonRefreshComparisonResponses = {
     /**
      * Successful Response
      */
-    202: Queued;
+    202: app__api__automation__Queued;
 };
 
 export type comparisonRefreshComparisonResponse = comparisonRefreshComparisonResponses[keyof comparisonRefreshComparisonResponses];
@@ -3224,6 +4346,841 @@ export type listingRetryTaskResponses = {
 };
 
 export type listingRetryTaskResponse = listingRetryTaskResponses[keyof listingRetryTaskResponses];
+
+export type rpaPullTasksData = {
+    body: Pull;
+    path?: never;
+    query?: never;
+    url: '/api/v1/rpa/client/tasks/pull';
+};
+
+export type rpaPullTasksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type rpaPullTasksError = rpaPullTasksErrors[keyof rpaPullTasksErrors];
+
+export type rpaPullTasksResponses = {
+    /**
+     * Successful Response
+     */
+    200: Page_Dispatch_;
+};
+
+export type rpaPullTasksResponse = rpaPullTasksResponses[keyof rpaPullTasksResponses];
+
+export type rpaReceiveCallbackData = {
+    body: Callback;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/rpa/client/tasks/{task_id}/callback';
+};
+
+export type rpaReceiveCallbackErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type rpaReceiveCallbackError = rpaReceiveCallbackErrors[keyof rpaReceiveCallbackErrors];
+
+export type rpaReceiveCallbackResponses = {
+    /**
+     * Successful Response
+     */
+    200: Summary;
+};
+
+export type rpaReceiveCallbackResponse = rpaReceiveCallbackResponses[keyof rpaReceiveCallbackResponses];
+
+export type rpaReadTasksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Scenario
+         */
+        scenario?: 'listing_form' | 'report_export' | null;
+        /**
+         * Provider
+         */
+        provider?: 'mock' | 'yingdao' | null;
+        /**
+         * Status
+         */
+        status?: 'queued' | 'dispatched' | 'running' | 'succeeded' | 'failed' | null;
+        /**
+         * From
+         */
+        from?: string | null;
+        /**
+         * To
+         */
+        to?: string | null;
+    };
+    url: '/api/v1/rpa/tasks';
+};
+
+export type rpaReadTasksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type rpaReadTasksError = rpaReadTasksErrors[keyof rpaReadTasksErrors];
+
+export type rpaReadTasksResponses = {
+    /**
+     * Successful Response
+     */
+    200: Page_Summary_;
+};
+
+export type rpaReadTasksResponse = rpaReadTasksResponses[keyof rpaReadTasksResponses];
+
+export type rpaCreateTaskData = {
+    body: app__rpa__TaskCreate;
+    headers: {
+        /**
+         * Idempotency-Key
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/rpa/tasks';
+};
+
+export type rpaCreateTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type rpaCreateTaskError = rpaCreateTaskErrors[keyof rpaCreateTaskErrors];
+
+export type rpaCreateTaskResponses = {
+    /**
+     * Successful Response
+     */
+    202: Summary;
+};
+
+export type rpaCreateTaskResponse = rpaCreateTaskResponses[keyof rpaCreateTaskResponses];
+
+export type rpaReadTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/rpa/tasks/{task_id}';
+};
+
+export type rpaReadTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type rpaReadTaskError = rpaReadTaskErrors[keyof rpaReadTaskErrors];
+
+export type rpaReadTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: TaskDetail;
+};
+
+export type rpaReadTaskResponse = rpaReadTaskResponses[keyof rpaReadTaskResponses];
+
+export type rpaReadLogsData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/rpa/tasks/{task_id}/logs';
+};
+
+export type rpaReadLogsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type rpaReadLogsError = rpaReadLogsErrors[keyof rpaReadLogsErrors];
+
+export type rpaReadLogsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Page_Attempt_;
+};
+
+export type rpaReadLogsResponse = rpaReadLogsResponses[keyof rpaReadLogsResponses];
+
+export type rpaRetryTaskData = {
+    body: Retry;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/rpa/tasks/{task_id}/retry';
+};
+
+export type rpaRetryTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type rpaRetryTaskError = rpaRetryTaskErrors[keyof rpaRetryTaskErrors];
+
+export type rpaRetryTaskResponses = {
+    /**
+     * Successful Response
+     */
+    202: app__api__routes__rpa__Queued;
+};
+
+export type rpaRetryTaskResponse = rpaRetryTaskResponses[keyof rpaRetryTaskResponses];
+
+export type rpaDownloadTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/rpa/tasks/{task_id}/download';
+};
+
+export type rpaDownloadTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type rpaDownloadTaskError = rpaDownloadTaskErrors[keyof rpaDownloadTaskErrors];
+
+export type rpaDownloadTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type rpaListTokensData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/rpa/tokens';
+};
+
+export type rpaListTokensErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type rpaListTokensError = rpaListTokensErrors[keyof rpaListTokensErrors];
+
+export type rpaListTokensResponses = {
+    /**
+     * Successful Response
+     */
+    200: TokenPage;
+};
+
+export type rpaListTokensResponse = rpaListTokensResponses[keyof rpaListTokensResponses];
+
+export type rpaIssueTokenData = {
+    body: TokenRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/rpa/tokens';
+};
+
+export type rpaIssueTokenErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type rpaIssueTokenError = rpaIssueTokenErrors[keyof rpaIssueTokenErrors];
+
+export type rpaIssueTokenResponses = {
+    /**
+     * Successful Response
+     */
+    201: IssuedToken;
+};
+
+export type rpaIssueTokenResponse = rpaIssueTokenResponses[keyof rpaIssueTokenResponses];
+
+export type rpaRevokeTokenData = {
+    body?: never;
+    path: {
+        /**
+         * Token Id
+         */
+        token_id: string;
+    };
+    query?: never;
+    url: '/api/v1/rpa/tokens/{token_id}';
+};
+
+export type rpaRevokeTokenErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type rpaRevokeTokenError = rpaRevokeTokenErrors[keyof rpaRevokeTokenErrors];
+
+export type rpaRevokeTokenResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type rpaRevokeTokenResponse = rpaRevokeTokenResponses[keyof rpaRevokeTokenResponses];
+
+export type inventoryReadStocksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Product Id
+         */
+        product_id?: string | null;
+        /**
+         * Low Stock
+         */
+        low_stock?: boolean | null;
+    };
+    url: '/api/v1/inventory/stocks';
+};
+
+export type inventoryReadStocksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type inventoryReadStocksError = inventoryReadStocksErrors[keyof inventoryReadStocksErrors];
+
+export type inventoryReadStocksResponses = {
+    /**
+     * Successful Response
+     */
+    200: Page_StockPublic_;
+};
+
+export type inventoryReadStocksResponse = inventoryReadStocksResponses[keyof inventoryReadStocksResponses];
+
+export type inventoryReadStockData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/inventory/stocks/{product_id}';
+};
+
+export type inventoryReadStockErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type inventoryReadStockError = inventoryReadStockErrors[keyof inventoryReadStockErrors];
+
+export type inventoryReadStockResponses = {
+    /**
+     * Successful Response
+     */
+    200: StockPublic;
+};
+
+export type inventoryReadStockResponse = inventoryReadStockResponses[keyof inventoryReadStockResponses];
+
+export type inventoryInboundData = {
+    body: Inbound;
+    headers: {
+        /**
+         * Idempotency-Key
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/inventory/stocks/{product_id}/inbound';
+};
+
+export type inventoryInboundErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type inventoryInboundError = inventoryInboundErrors[keyof inventoryInboundErrors];
+
+export type inventoryInboundResponses = {
+    /**
+     * Successful Response
+     */
+    200: StockChange;
+};
+
+export type inventoryInboundResponse = inventoryInboundResponses[keyof inventoryInboundResponses];
+
+export type inventoryCountStockData = {
+    body: Count;
+    headers: {
+        /**
+         * Idempotency-Key
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/inventory/stocks/{product_id}/count';
+};
+
+export type inventoryCountStockErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type inventoryCountStockError = inventoryCountStockErrors[keyof inventoryCountStockErrors];
+
+export type inventoryCountStockResponses = {
+    /**
+     * Successful Response
+     */
+    200: StockChange;
+};
+
+export type inventoryCountStockResponse = inventoryCountStockResponses[keyof inventoryCountStockResponses];
+
+export type inventorySetThresholdData = {
+    body: Threshold;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/inventory/stocks/{product_id}/threshold';
+};
+
+export type inventorySetThresholdErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type inventorySetThresholdError = inventorySetThresholdErrors[keyof inventorySetThresholdErrors];
+
+export type inventorySetThresholdResponses = {
+    /**
+     * Successful Response
+     */
+    200: StockPublic;
+};
+
+export type inventorySetThresholdResponse = inventorySetThresholdResponses[keyof inventorySetThresholdResponses];
+
+export type inventoryReadLogsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * From
+         */
+        from?: string | null;
+        /**
+         * To
+         */
+        to?: string | null;
+        /**
+         * Product Id
+         */
+        product_id?: string | null;
+        /**
+         * Order Id
+         */
+        order_id?: string | null;
+        /**
+         * Kind
+         */
+        kind?: 'inbound' | 'count_adjustment' | 'order_created' | 'order_canceled' | null;
+    };
+    url: '/api/v1/inventory/logs';
+};
+
+export type inventoryReadLogsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type inventoryReadLogsError = inventoryReadLogsErrors[keyof inventoryReadLogsErrors];
+
+export type inventoryReadLogsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Page_LogPublic_;
+};
+
+export type inventoryReadLogsResponse = inventoryReadLogsResponses[keyof inventoryReadLogsResponses];
+
+export type inventoryReadAlertsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * From
+         */
+        from?: string | null;
+        /**
+         * To
+         */
+        to?: string | null;
+        /**
+         * Product Id
+         */
+        product_id?: string | null;
+        /**
+         * Status
+         */
+        status?: 'open' | 'acknowledged' | 'resolved' | null;
+    };
+    url: '/api/v1/inventory/alerts';
+};
+
+export type inventoryReadAlertsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type inventoryReadAlertsError = inventoryReadAlertsErrors[keyof inventoryReadAlertsErrors];
+
+export type inventoryReadAlertsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Page_AlertPublic_;
+};
+
+export type inventoryReadAlertsResponse = inventoryReadAlertsResponses[keyof inventoryReadAlertsResponses];
+
+export type inventoryAcknowledgeAlertData = {
+    body?: never;
+    path: {
+        /**
+         * Alert Id
+         */
+        alert_id: string;
+    };
+    query?: never;
+    url: '/api/v1/inventory/alerts/{alert_id}/acknowledge';
+};
+
+export type inventoryAcknowledgeAlertErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type inventoryAcknowledgeAlertError = inventoryAcknowledgeAlertErrors[keyof inventoryAcknowledgeAlertErrors];
+
+export type inventoryAcknowledgeAlertResponses = {
+    /**
+     * Successful Response
+     */
+    200: AlertPublic;
+};
+
+export type inventoryAcknowledgeAlertResponse = inventoryAcknowledgeAlertResponses[keyof inventoryAcknowledgeAlertResponses];
+
+export type ordersReadOrdersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * From
+         */
+        from?: string | null;
+        /**
+         * To
+         */
+        to?: string | null;
+        /**
+         * Status
+         */
+        status?: 'pending' | 'paid' | 'shipped' | 'completed' | 'canceled' | null;
+        /**
+         * Source
+         */
+        source?: 'manual' | 'external_sync' | null;
+    };
+    url: '/api/v1/orders';
+};
+
+export type ordersReadOrdersErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type ordersReadOrdersError = ordersReadOrdersErrors[keyof ordersReadOrdersErrors];
+
+export type ordersReadOrdersResponses = {
+    /**
+     * Successful Response
+     */
+    200: Page_OrderPublic_;
+};
+
+export type ordersReadOrdersResponse = ordersReadOrdersResponses[keyof ordersReadOrdersResponses];
+
+export type ordersCreateOrderData = {
+    body: OrderCreate;
+    headers: {
+        /**
+         * Idempotency-Key
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/orders';
+};
+
+export type ordersCreateOrderErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type ordersCreateOrderError = ordersCreateOrderErrors[keyof ordersCreateOrderErrors];
+
+export type ordersCreateOrderResponses = {
+    /**
+     * Successful Response
+     */
+    201: OrderDetail;
+};
+
+export type ordersCreateOrderResponse = ordersCreateOrderResponses[keyof ordersCreateOrderResponses];
+
+export type ordersReadOrderData = {
+    body?: never;
+    path: {
+        /**
+         * Order Id
+         */
+        order_id: string;
+    };
+    query?: never;
+    url: '/api/v1/orders/{order_id}';
+};
+
+export type ordersReadOrderErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type ordersReadOrderError = ordersReadOrderErrors[keyof ordersReadOrderErrors];
+
+export type ordersReadOrderResponses = {
+    /**
+     * Successful Response
+     */
+    200: OrderDetail;
+};
+
+export type ordersReadOrderResponse = ordersReadOrderResponses[keyof ordersReadOrderResponses];
+
+export type ordersAdvanceOrderData = {
+    body: OrderTransition;
+    path: {
+        /**
+         * Order Id
+         */
+        order_id: string;
+    };
+    query?: never;
+    url: '/api/v1/orders/{order_id}/status';
+};
+
+export type ordersAdvanceOrderErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type ordersAdvanceOrderError = ordersAdvanceOrderErrors[keyof ordersAdvanceOrderErrors];
+
+export type ordersAdvanceOrderResponses = {
+    /**
+     * Successful Response
+     */
+    200: OrderPublic;
+};
+
+export type ordersAdvanceOrderResponse = ordersAdvanceOrderResponses[keyof ordersAdvanceOrderResponses];
+
+export type ordersCancelOrderData = {
+    body?: never;
+    path: {
+        /**
+         * Order Id
+         */
+        order_id: string;
+    };
+    query?: never;
+    url: '/api/v1/orders/{order_id}/cancel';
+};
+
+export type ordersCancelOrderErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type ordersCancelOrderError = ordersCancelOrderErrors[keyof ordersCancelOrderErrors];
+
+export type ordersCancelOrderResponses = {
+    /**
+     * Successful Response
+     */
+    200: OrderDetail;
+};
+
+export type ordersCancelOrderResponse = ordersCancelOrderResponses[keyof ordersCancelOrderResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

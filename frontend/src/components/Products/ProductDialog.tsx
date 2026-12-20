@@ -184,7 +184,8 @@ export function ProductDialog({
         ) : (
           <>
             <DialogDescription className="break-all">
-              确定删除「{product.name}」吗？删除后将无法恢复。
+              确定删除「{product.name}
+              」吗？删除后将无法恢复。有订单历史的商品无法删除。
             </DialogDescription>
             {remove.isError && (
               <p role="alert" className="text-sm text-destructive">
