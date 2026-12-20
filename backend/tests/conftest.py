@@ -2,6 +2,8 @@ import secrets
 import uuid
 from collections.abc import Generator
 from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import pytest
@@ -56,6 +58,10 @@ def db() -> Generator[Session]:
         temporary_database() as test_engine,
         Session(test_engine) as session,
         patch.object(settings, "LISTING_PROVIDER", "mock"),
+        TemporaryDirectory() as export_dir,
+        patch.object(settings, "RPA_EXPORT_ROOT", Path(export_dir)),
+        patch.object(settings, "RPA_EXECUTOR", "mock"),
+        patch.object(settings, "RPA_CLIENT_URL", None),
         patch.object(settings, "SECRET_KEY", secrets.token_urlsafe(32)),
         patch.object(settings, "FIRST_SUPERUSER_PASSWORD", secrets.token_urlsafe(24)),
     ):

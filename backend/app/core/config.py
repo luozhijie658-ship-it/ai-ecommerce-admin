@@ -1,8 +1,10 @@
 import warnings
+from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import (
     EmailStr,
+    Field,
     HttpUrl,
     PostgresDsn,
     SecretStr,
@@ -39,6 +41,11 @@ class Settings(BaseSettings):
     COMPARISON_API_BASE_URL: str = ""
     COMPARISON_API_KEY: SecretStr = SecretStr("")
     LISTING_PROVIDER: Literal["mock", "real"] = "mock"
+
+    RPA_EXECUTOR: Literal["mock", "yingdao"] = "mock"
+    RPA_EXPORT_ROOT: Path = Path("data/rpa-exports")
+    RPA_LEASE_SECONDS: int = Field(default=300, ge=1, le=86400)
+    RPA_CLIENT_URL: str | None = None
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

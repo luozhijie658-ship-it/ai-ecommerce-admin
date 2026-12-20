@@ -1,6 +1,6 @@
 # 数据模型与迁移方案
 
-模块 0～5 已在隔离环境验收，模块 1.5 复用主图字段。当前 [SQLModel 模型](../backend/app/models.py) 对应 [Alembic 版本目录](../backend/app/alembic/versions/) 中的 `33d5ee994f09`。下文保留各阶段的数据基线，并把模块 6、7 作为接在该版本之后的设计契约。接口与角色权限见 [API 设计](api.md)，实施顺序见 [进度清单](progress.md)。
+模块 0～5 已在隔离环境验收，模块 1.5 复用主图字段。当前 [SQLModel 模型](../backend/app/models.py) 对应 [Alembic 版本目录](../backend/app/alembic/versions/) 中的 `4a76912d1202`。模块 6、7 接在 `33d5ee994f09` 之后，已在隔离 PostgreSQL 库验收。接口与角色权限见 [API 设计](api.md)，实施顺序见 [进度清单](progress.md)。
 
 ## 模块 0 · 用户角色
 
@@ -291,9 +291,11 @@
 | | `result`、`error_code`、`error_detail` | `JSONB?`、`VARCHAR(64)?`、`VARCHAR(1000)?` | 结果或脱敏错误。失败必须有错误码和原因，终态日志不可改写 |
 | | `export_file_path` | `VARCHAR(2048)?` | 与任务相同的安全相对路径，成功报表导出时记录 |
 
-两张任务表增加命名 `CHECK`。`queued` 时派发、开始和结束时间为空，`dispatched` 只有派发时间，`running` 另有开始时间，终态必须有开始和结束时间。`succeeded` 不得有错误字段，`failed` 必须有脱敏错误码和原因，耗时必须非负且由服务端按结束时间计算。任务状态严格按 `queued → dispatched → running → succeeded / failed` 流转，影刀不得跳过 `running` 回报终态。`max_retries` 表示首轮之后允许的重试次数，只有在 `attempt_no <= max_retries + 1` 且没有活动租约时才可重试。重试把任务置回 `queued`、序号加一，并清空当前任务的派发、开始、结束、租约、心跳、耗时、错误、结果和导出路径字段，再追加新日志，旧日志保持不可变。`report_export` 以外的任务不允许写导出路径，`listing_form` 的结果必须包含提交数量或逐商品回执。
+两张任务表增加命名 `CHECK`。`queued` 时派发、开始和结束时间为空，`dispatched` 只有派发时间，`running` 另有开始时间，终态必须有开始和结束时间。`succeeded` 不得有错误字段，`failed` 必须有脱敏错误码和原因，耗时必须非负且由服务端按结束时间计算。任务状态严格按 `queued → dispatched → running → succeeded / failed` 流转，影刀不得跳过 `running` 回报终态。`max_retries` 表示首轮之后允许的重试次数，只有当前尝试已失败、`attempt_no < max_retries + 1` 且没有活动租约时才可重试。重试把任务置回 `queued`、序号加一，并清空当前任务的派发、开始、结束、租约、心跳、耗时、错误、结果和导出路径字段，再追加新日志，旧日志保持不可变。`report_export` 以外的任务不允许写导出路径，`listing_form` 的结果必须包含提交数量或逐商品回执。
 
 `rpa_tasks` 建 `(status, queued_at, id)`、`(status, lease_until, id)`、`(requested_by, created_at DESC, id DESC)` 和 `(created_at DESC, id DESC)` 索引，按 `requested_by, idempotency_key` 建唯一索引。`rpa_execution_logs` 建 `(task_id, attempt_no DESC)`、`(status, started_at)` 和 `(callback_id) WHERE callback_id IS NOT NULL` 索引。`rpa_request_nonces` 的复合主键防止签名请求重放，过期记录由维护任务清理。
+
+任务另存 `request_hash VARCHAR(64)`，用于区分相同幂等键下的不同请求。商品的冻结内容取自数据库，`payload_hash` 对冻结后的内容计算。每次尝试可能收到多次心跳和一条终态回执，所以另建 `rpa_callbacks`，以 `callback_id UUID` 为全局主键，`(task_id, attempt_no)` 外键引用对应执行日志。保存规范化请求的 `request_hash VARCHAR(64)` 和脱敏响应 `response JSONB`，确保终态后重放旧心跳也能返回最初响应。执行日志的 `callback_id` 只记录终态回执。数据库触发器禁止改写终态尝试。
 
 ### 影刀拉取、回执与模拟执行器
 
@@ -342,6 +344,8 @@
 
 `inventory_logs` 建 `(product_ref, created_at DESC, id DESC)`、`(order_id, created_at, id)` 索引，并对 `inbound`、`count_adjustment` 的 `(kind, operation_key, product_ref)` 建唯一部分索引。命名 `CHECK` 限定 `kind`，并要求 `order_created`、`order_canceled` 必须有 `order_id`，`product_id` 非空时必须等于 `product_ref`。订单流水通过 `UNIQUE(order_id, product_ref, kind)` 防止重复扣减或回滚。`inventory_alerts` 建 `(product_ref, triggered_at DESC, id DESC)` 索引，并用部分唯一索引保证每件商品最多一个 `open` 或 `acknowledged` 告警。命名 `CHECK` 要求 `open` 没有确认或解决时间，`acknowledged` 同时有确认人和确认时间且没有解决时间，`resolved` 有解决时间且不再改变确认关系。每次库存或阈值事务锁住商品行后执行同一规则：`available_stock < low_stock_threshold` 时幂等创建或保持活动告警，恢复到 `available_stock >= low_stock_threshold` 时标记 `resolved`，再次跌破才创建新的事件。确认只改变确认字段，不能清除活动告警；流水和告警与库存变更同事务提交。
 
+`inventory_operations` 以 `(kind, operation_key, product_ref)` 为复合主键，保存手工操作的请求摘要和首次响应。无变化盘点也保留幂等记录，不写零变动流水。数据库触发器禁止修改、删除库存流水，仅允许删除商品或用户时由外键置空关联。确认告警时必须写入确认人，之后删除该用户可置空确认人并保留确认时间。没有订单记录的商品获准删除时，先解决其活动告警。
+
 ### 订单与订单明细
 
 | 表 | 字段 | 类型 | 约束与含义 |
@@ -360,8 +364,10 @@
 | | `quantity` | `INTEGER` | 正整数 |
 | | `created_at` | `TIMESTAMPTZ` | 明细创建时间 |
 
-`order_items.order_id` 引用 `orders.id ON DELETE RESTRICT`，`product_id` 引用 `products.id ON DELETE RESTRICT`。因此只要存在任何订单明细历史，商品不能物理删除，取消回滚始终能找到库存行。明细建 `UNIQUE(order_id, product_id)`，服务端合并重复商品。订单表建 `(created_at DESC, id DESC)`、`(status, created_at DESC, id DESC)` 和 `(requested_by, created_at DESC, id DESC)` 索引。状态和时间增加命名 `CHECK`，只允许 `pending → paid → shipped → completed`，`pending` 或 `paid → canceled`，取消后不得再推进。
+`order_items.order_id` 引用 `orders.id ON DELETE RESTRICT`，`product_id` 引用 `products.id ON DELETE RESTRICT`。因此只要存在任何订单明细历史，商品不能物理删除，取消回滚始终能找到库存行。明细建 `UNIQUE(order_id, product_id)`，按 [订单接口](api.md#订单接口与权限矩阵) 由客户端合并重复商品，服务端收到重复商品 ID 返回 422。订单表建 `(created_at DESC, id DESC)`、`(status, created_at DESC, id DESC)` 和 `(requested_by, created_at DESC, id DESC)` 索引。状态和时间增加命名 `CHECK`，只允许 `pending → paid → shipped → completed`，`pending` 或 `paid → canceled`，取消后不得再推进。
 订单和订单明细没有物理删除接口。由于 `product_id ON DELETE RESTRICT`，只要存在任何订单明细历史，商品删除都返回 409，保证取消订单仍可安全回滚并保留审计链。
+
+订单额外对 `idempotency_key` 建单列唯一索引，跨用户复用该键返回 409。`order_replays` 以 `idempotency_key UUID` 为主键，`order_id` 外键指向原订单。相同外部单号换新请求键重试时保存该关联，防止新键再被用于其他订单。订单状态触发器同时检查流转方向和版本增量。
 
 ### 并发扣减、取消回滚与事务边界
 
@@ -383,9 +389,9 @@ RETURNING available_stock;
 
 ### 模块 6、7 的 Alembic 迁移与回退
 
-版本链固定为 `33d5ee994f09 → <module6_revision> → <module7_revision>`。`<module6_revision>` 和 `<module7_revision>` 由实施时在 `backend/` 运行 Alembic 生成，分别以 `33d5ee994f09` 和实际的模块 6 revision 作为 `down_revision`，不能改写已有 revision 文件。
+版本链为 `33d5ee994f09 → ff925444a3fc → 4a76912d1202`。[模块 6](../backend/app/alembic/versions/ff925444a3fc_add_rpa.py) 和 [模块 7](../backend/app/alembic/versions/4a76912d1202_add_orders_and_inventory.py) 各自指向上一版，保留原迁移文件。部署命令见 [后端说明](../backend/README.md#rpa-orders-and-inventory)。
 
-1. **模块 6 升级**。停写并停止独立 worker，备份数据库和 `RPA_EXPORT_ROOT`。创建 `rpa_tokens`、`rpa_request_nonces`、`rpa_tasks`、`rpa_execution_logs`、检查约束、部分唯一索引和查询索引。该阶段为空表，无需回填。先在空库和含模块 0～5 数据的恢复库运行 `upgrade`、`alembic check`，再启用 API、mock worker 和影刀客户端。真实 Token 由管理员在应用切换后重新签发，不把旧登录 JWT 转换为 RPA Token。
-2. **模块 7 升级**。继续停写并备份。先给 `products` 增加库存列，按 `available_stock=0`、`low_stock_threshold=0`、`stock_updated_at=updated_at` 回填，现有商品不伪造入库流水或告警。随后创建 `orders`、`order_items`、`inventory_logs`、`inventory_alerts` 及外键、检查约束、唯一索引。核对既有商品数量和状态不变，再启用库存与订单写入口。
-3. **模块 7 回退**。先关闭订单和库存写入口，等待在途请求完成，导出订单、订单明细、库存流水和告警。存在 `pending`、`paid`、`shipped` 订单或活动低库存告警时默认中止，须人工对账并确认外部同步、库存实物和订单履约状态。按 `inventory_alerts → inventory_logs → order_items → orders` 删除数据表，再移除 `products` 的库存列和索引。回退会丢失本模块数据，不会自动向外部平台撤单或恢复实物库存；从备份恢复时先对账流水与订单，再启动服务。
-4. **模块 6 回退**。在模块 7 已降级后，关闭 RPA 管理端、mock worker 和影刀拉取/回调，等待或明确处理所有 `dispatched`、`running` 和未确认外部执行。导出任务、日志、Token 元数据和导出文件，并撤销 Token。若有活动租约或无法确认影刀是否已执行，停止回退。确认后按 `rpa_execution_logs → rpa_tasks → rpa_request_nonces → rpa_tokens` 顺序删除，外部已填表或已生成的文件不会由数据库回退自动撤销。
+1. **模块 6 升级**。停写并停止独立 worker，备份数据库和 `RPA_EXPORT_ROOT`。创建 `rpa_tokens`、`rpa_request_nonces`、`rpa_tasks`、`rpa_execution_logs`、`rpa_callbacks`、检查约束、部分唯一索引和查询索引。该阶段为空表，无需回填。先在空库和含模块 0～5 数据的恢复库运行 `upgrade`、`alembic check`，再启用 API、mock worker 和影刀客户端。真实 Token 由管理员在应用切换后重新签发，不把旧登录 JWT 转换为 RPA Token。
+2. **模块 7 升级**。继续停写并备份。先给 `products` 增加库存列，按 `available_stock=0`、`low_stock_threshold=0`、`stock_updated_at=updated_at` 回填，现有商品不伪造入库流水或告警。随后创建 `orders`、`order_items`、`order_replays`、`inventory_logs`、`inventory_alerts`、`inventory_operations` 及外键、检查约束、唯一索引。核对既有商品数量和状态不变，再启用库存与订单写入口。
+3. **模块 7 回退**。先关闭订单和库存写入口，等待在途请求完成，导出订单、订单明细、库存流水和告警。存在 `pending`、`paid`、`shipped` 订单或活动低库存告警时默认中止，须人工对账并确认外部同步、库存实物和订单履约状态。按 `inventory_operations → inventory_alerts → inventory_logs → order_replays → order_items → orders` 删除数据表，再移除 `products` 的库存列和索引。回退会丢失本模块数据，不会自动向外部平台撤单或恢复实物库存；从备份恢复时先对账流水与订单，再启动服务。
+4. **模块 6 回退**。在模块 7 已降级后，关闭 RPA 管理端、mock worker 和影刀拉取/回调，等待或明确处理所有 `dispatched`、`running` 和未确认外部执行。导出任务、日志、Token 元数据和导出文件，并撤销 Token。若有活动租约或无法确认影刀是否已执行，停止回退。在途任务、未撤销 Token 和未获后续回执确认的影刀超时或写回失败会阻止回退。确认后按 `rpa_callbacks → rpa_execution_logs → rpa_tasks → rpa_request_nonces → rpa_tokens` 顺序删除，外部已填表或已生成的文件不会由数据库回退自动撤销。

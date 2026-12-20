@@ -125,6 +125,31 @@ Before rolling back, stop submissions, drain active work, reconcile uncertain ou
 
 When restoring history into a re-upgraded schema, restore `review_records`, then `listing_tasks`, then `listing_attempts` in separate data-only restore steps. Multiple table filters in a single `pg_restore` invocation do not guarantee foreign key order. Verify platform mappings and batch keys. If product versions were removed, set each existing product version to one more than the maximum of its backed-up version, reviewed versions and approved listing versions. Synchronize pending queue versions before restarting writers. See the [recovery procedure](../docs/schema.md#模块-45-的迁移与回退).
 
+### RPA, orders and inventory
+
+The [RPA revision](app/alembic/versions/ff925444a3fc_add_rpa.py) follows `33d5ee994f09`. The [inventory revision](app/alembic/versions/4a76912d1202_add_orders_and_inventory.py) is the new head. Existing products start with zero available units and a disabled threshold. Import or count physical stock before taking orders. See the [API examples](../docs/api.md#模块-6--影刀-rpa-自动化对接) for payloads and role permissions.
+
+From the project root, stop new client submissions and let active attempts finish. Run each step only after the previous one succeeds. The worker shares the backend image. Back up the database and any existing export volume while writes are stopped. Verify the backups before upgrading.
+
+```sh
+docker compose config --quiet
+docker compose build backend
+docker compose up -d --wait db
+docker compose stop worker backend
+# Complete and verify backups here.
+docker compose run --rm --no-deps backend sh -ec 'alembic upgrade head && alembic check && alembic current'
+docker compose up -d --no-deps --force-recreate --wait backend worker
+docker compose ps backend worker
+```
+
+For an offline demonstration, leave `RPA_EXECUTOR=mock` and submit a task with a UUID `Idempotency-Key`. A running worker processes the queue. With the continuous worker stopped, use `docker compose run --rm --no-deps worker python -m app.worker --once` to process one round of all queues. Poll the task and download a successful sales report with the user's JWT. The mock uses fixed UTC samples on 2026-12-01 and 2026-12-20. Real sales reports group paid, shipped and completed orders by UTC payment date, inclusive of both filter dates. Compose shares the private `rpa-exports` volume between the services. Native runs use `RPA_EXPORT_ROOT` relative to the backend working directory unless an absolute path is configured.
+
+For Yingdao, use an administrator JWT to call `POST /api/v1/rpa/tokens` with `{}` or specific `scopes` and an optional timezone-aware `expires_at`. Store the returned `token` in the client's secret store immediately. List metadata with `GET /api/v1/rpa/tokens`. Rotate by posting `{"rotate_token_id":"<token_id>"}` to the same endpoint. Omitted scopes and expiry are inherited. Revoke with `DELETE /api/v1/rpa/tokens/{token_id}`.
+
+Set `RPA_EXECUTOR=yingdao` and `RPA_CLIENT_URL` to the authorized client's HTTP(S) address, then recreate both services. The client polls the API. The address is checked for configuration readiness and the server never pushes credentials to it. Active tokens must cover both `pull` and `callback`, together or separately. Each signed request needs a fresh nonce and Unix timestamp within 300 seconds. Use the exact API path, original body bytes and hexadecimal digests per the [signing protocol](../docs/api.md#影刀拉取回执和重试示例). Running callbacks renew the lease (`RPA_LEASE_SECONDS`, default 300). Reuse the task ID for external deduplication across retries. A retry of the same receipt uses the same callback UUID with a fresh signature and nonce.
+
+Before rollback, export all histories and reconcile orders, stock and external outcomes. With writes stopped, downgrade to `ff925444a3fc` first. Pending, paid or shipped orders and open or acknowledged alerts block this step. Downgrade to `33d5ee994f09` only after revoking all RPA tokens and confirming outstanding attempts. Downgrades discard module data. Restore a verified database backup and its matching report files together, then reconcile balances and external operations before enabling writes.
+
 ### Create an example operator
 
 On an empty user table, initialization creates one active administrator from `FIRST_SUPERUSER` and `FIRST_SUPERUSER_PASSWORD`. On subsequent starts it preserves existing roles and emails. Public signup is disabled. Use an administrator's token to create accounts through `POST /api/v1/users/`. If omitted, `role` defaults to `operator`.

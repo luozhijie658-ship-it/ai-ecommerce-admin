@@ -2,12 +2,15 @@ from fastapi import APIRouter
 
 from app.api.routes import (
     comparison,
+    inventory,
     items,
     listing,
     login,
+    orders,
     private,
     products,
     reviews,
+    rpa,
     selection,
     users,
     utils,
@@ -26,6 +29,9 @@ def create_api_router() -> APIRouter:
     router.include_router(comparison.router)
     router.include_router(reviews.router)
     router.include_router(listing.router)
+    router.include_router(rpa.router)
+    router.include_router(inventory.router)
+    router.include_router(orders.router)
     if settings.FASTAPI_ENV == "development":
         router.include_router(private.router)
     return router

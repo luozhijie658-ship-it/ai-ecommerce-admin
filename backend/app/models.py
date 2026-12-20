@@ -267,6 +267,8 @@ class Product(ProductBase, table=True):
             name="ck_products_status",
         ),
         CheckConstraint("version >= 1", name="ck_products_version"),
+        CheckConstraint("available_stock >= 0", name="ck_products_stock"),
+        CheckConstraint("low_stock_threshold >= 0", name="ck_products_threshold"),
         Index("ix_products_created_at_id", "created_at", "id"),
         Index(
             "ix_products_selection_lookup",
@@ -290,6 +292,16 @@ class Product(ProductBase, table=True):
     )
     updated_at: datetime = Field(
         default=None, nullable=False, sa_type=DateTime(timezone=True)
+    )
+
+    available_stock: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    low_stock_threshold: int = Field(
+        default=0, sa_column_kwargs={"server_default": "0"}
+    )
+    stock_updated_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"server_default": func.now()},
     )
 
     def model_post_init(self, context: Any) -> None:
@@ -872,6 +884,434 @@ class ListingAttempt(ListingFields, table=True):
     finished_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     error_code: str | None = Field(default=None, max_length=64)
     error_message: str | None = Field(default=None, max_length=500)
+
+
+class RpaToken(SQLModel, table=True):
+    __tablename__ = "rpa_tokens"
+    __table_args__ = (
+        UniqueConstraint("token_id", name="uq_rpa_tokens_token_id"),
+        UniqueConstraint("token_hash", name="uq_rpa_tokens_hash"),
+        CheckConstraint(
+            """scopes IN ('["pull"]'::jsonb, '["callback"]'::jsonb,
+               '["pull","callback"]'::jsonb, '["callback","pull"]'::jsonb)""",
+            name="ck_rpa_tokens_scopes",
+        ),
+    )
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    token_id: str = Field(max_length=64)
+    token_hash: str = Field(max_length=128)
+    scopes: list[str] = Field(
+        default_factory=lambda: ["pull", "callback"], sa_type=JSONB()
+    )
+    active: bool = True
+    expires_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    created_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    last_used_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+
+class RpaRequestNonce(SQLModel, table=True):
+    __tablename__ = "rpa_request_nonces"
+    __table_args__ = (Index("ix_rpa_request_nonces_expiry", "expires_at"),)
+    rpa_token_id: uuid.UUID = Field(
+        primary_key=True, foreign_key="rpa_tokens.id", ondelete="CASCADE"
+    )
+    nonce: str = Field(primary_key=True, max_length=128)
+    seen_at: datetime = Field(sa_type=DateTime(timezone=True))
+    expires_at: datetime = Field(sa_type=DateTime(timezone=True))
+
+
+class RpaAttemptFields(SQLModel):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    attempt_no: int = Field(default=1, sa_column_kwargs={"server_default": "1"})
+    provider: str = Field(max_length=16)
+    status: str = Field(
+        default="queued", max_length=16, sa_column_kwargs={"server_default": "queued"}
+    )
+    dispatched_at: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )
+    started_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    finished_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    duration_ms: int | None = Field(default=None, sa_type=BigInteger())
+    result: dict[str, Any] | None = Field(
+        default=None, sa_type=JSONB(none_as_null=True)
+    )
+    error_code: str | None = Field(default=None, max_length=64)
+    error_detail: str | None = Field(default=None, max_length=1000)
+    export_file_path: str | None = Field(default=None, max_length=2048)
+
+
+def _rpa_constraints(table: str) -> tuple[CheckConstraint, ...]:
+    return (
+        CheckConstraint("provider IN ('mock','yingdao')", name=f"ck_{table}_provider"),
+        CheckConstraint("attempt_no >= 1", name=f"ck_{table}_attempt"),
+        CheckConstraint(
+            "status IN ('queued','dispatched','running','succeeded','failed')",
+            name=f"ck_{table}_status",
+        ),
+        CheckConstraint(
+            "(dispatched_at IS NULL) = (status = 'queued') AND "
+            "(started_at IS NULL) = (status IN ('queued','dispatched')) AND "
+            "(finished_at IS NOT NULL) = (status IN ('succeeded','failed')) AND "
+            "(duration_ms IS NOT NULL) = (finished_at IS NOT NULL) AND "
+            "started_at >= dispatched_at AND finished_at >= started_at AND duration_ms >= 0",
+            name=f"ck_{table}_times",
+        ),
+        CheckConstraint(
+            "(error_code IS NOT NULL) = (status = 'failed') AND "
+            "(error_detail IS NOT NULL) = (status = 'failed') AND "
+            "error_code ~ '[^[:space:]]' AND error_detail ~ '[^[:space:]]'",
+            name=f"ck_{table}_error",
+        ),
+        CheckConstraint(
+            "export_file_path IS NULL OR (status = 'succeeded' AND "
+            "export_file_path ~ '^([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.](csv|xlsx)$')",
+            name=f"ck_{table}_path",
+        ),
+    )
+
+
+class RpaTask(RpaAttemptFields, table=True):
+    __tablename__ = "rpa_tasks"
+    __table_args__ = (
+        *_rpa_constraints("rpa_tasks"),
+        CheckConstraint(
+            "scenario IN ('listing_form','report_export')", name="ck_rpa_tasks_scenario"
+        ),
+        CheckConstraint(
+            "max_retries BETWEEN 0 AND 10 AND attempt_no <= max_retries + 1",
+            name="ck_rpa_tasks_retries",
+        ),
+        CheckConstraint(
+            "queued_at >= created_at AND dispatched_at >= queued_at",
+            name="ck_rpa_tasks_queue",
+        ),
+        CheckConstraint(
+            "(lease_until IS NOT NULL) = (status IN ('dispatched','running')) AND "
+            "lease_until >= dispatched_at AND last_heartbeat_at >= dispatched_at",
+            name="ck_rpa_tasks_lease",
+        ),
+        CheckConstraint(
+            "(export_file_path IS NOT NULL) = (scenario='report_export' AND status='succeeded')",
+            name="ck_rpa_tasks_export",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(payload)='object' AND payload_hash ~ '^[0-9a-f]{64}$'",
+            name="ck_rpa_tasks_payload",
+        ),
+        CheckConstraint(
+            "status <> 'succeeded' OR scenario <> 'listing_form' OR "
+            "(result IS NOT NULL AND jsonb_typeof(result)='object' AND "
+            "(result ? 'submitted_count' OR result ? 'products'))",
+            name="ck_rpa_tasks_submission",
+        ),
+        Index("ix_rpa_tasks_queue", "status", "queued_at", "id"),
+        Index("ix_rpa_tasks_lease", "status", "lease_until", "id"),
+        Index("ix_rpa_tasks_requester", "requested_by", desc("created_at"), desc("id")),
+        Index("ix_rpa_tasks_created", desc("created_at"), desc("id")),
+        Index("uq_rpa_tasks_request", "requested_by", "idempotency_key", unique=True),
+    )
+    scenario: str = Field(max_length=32)
+    payload: dict[str, Any] = Field(sa_type=JSONB())
+    payload_hash: str = Field(max_length=64)
+    request_hash: str = Field(max_length=64)
+    requested_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    idempotency_key: uuid.UUID
+    max_retries: int = Field(default=2, sa_column_kwargs={"server_default": "2"})
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    queued_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    last_heartbeat_at: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )
+    lease_until: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    next_retry_at: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )
+
+
+class RpaExecutionLog(RpaAttemptFields, table=True):
+    __tablename__ = "rpa_execution_logs"
+    __table_args__ = (
+        *_rpa_constraints("rpa_execution_logs"),
+        UniqueConstraint("task_id", "attempt_no", name="uq_rpa_execution_logs_attempt"),
+        Index("ix_rpa_execution_logs_task", "task_id", desc("attempt_no")),
+        Index("ix_rpa_execution_logs_status", "status", "started_at"),
+        Index(
+            "uq_rpa_execution_logs_callback",
+            "callback_id",
+            unique=True,
+            postgresql_where=text("callback_id IS NOT NULL"),
+        ),
+    )
+    task_id: uuid.UUID = Field(foreign_key="rpa_tasks.id", ondelete="RESTRICT")
+    executor_id: str | None = Field(default=None, max_length=128)
+    device_id: str | None = Field(default=None, max_length=128)
+    callback_id: uuid.UUID | None = None
+
+
+class RpaCallback(SQLModel, table=True):
+    """Deduplicate both running and terminal receipts, including across attempts."""
+
+    __tablename__ = "rpa_callbacks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["task_id", "attempt_no"],
+            ["rpa_execution_logs.task_id", "rpa_execution_logs.attempt_no"],
+            ondelete="RESTRICT",
+        ),
+    )
+    callback_id: uuid.UUID = Field(primary_key=True)
+    task_id: uuid.UUID
+    attempt_no: int
+    request_hash: str = Field(max_length=64)
+    response: dict[str, Any] = Field(sa_type=JSONB())
+
+
+class Order(SQLModel, table=True):
+    __tablename__ = "orders"
+    __table_args__ = (
+        UniqueConstraint("order_no", name="uq_orders_no"),
+        CheckConstraint(
+            "(source = 'manual' AND external_order_id IS NULL) OR "
+            "(source = 'external_sync' AND external_order_id IS NOT NULL AND "
+            "external_order_id ~ '[^[:space:]]')",
+            name="ck_orders_source",
+        ),
+        CheckConstraint(
+            "status IN ('pending','paid','shipped','completed','canceled')",
+            name="ck_orders_status",
+        ),
+        CheckConstraint(
+            "total_amount >= 0 AND total_amount <> 'NaN'::numeric",
+            name="ck_orders_amount",
+        ),
+        CheckConstraint("version >= 1", name="ck_orders_version"),
+        CheckConstraint(
+            "updated_at >= created_at AND "
+            "(status = 'canceled' OR (paid_at IS NOT NULL) = (status <> 'pending')) AND "
+            "(shipped_at IS NOT NULL) = (status IN ('shipped','completed')) AND "
+            "(completed_at IS NOT NULL) = (status = 'completed') AND "
+            "(canceled_at IS NOT NULL) = (status = 'canceled') AND "
+            "paid_at BETWEEN created_at AND updated_at AND shipped_at BETWEEN paid_at AND updated_at AND "
+            "completed_at BETWEEN shipped_at AND updated_at AND canceled_at BETWEEN coalesce(paid_at,created_at) AND updated_at",
+            name="ck_orders_times",
+        ),
+        Index(
+            "uq_orders_external",
+            "source",
+            "external_order_id",
+            unique=True,
+            postgresql_where=text("source='external_sync'"),
+        ),
+        Index("uq_orders_request", "requested_by", "idempotency_key", unique=True),
+        Index("uq_orders_key", "idempotency_key", unique=True),
+        Index("ix_orders_created", desc("created_at"), desc("id")),
+        Index("ix_orders_status", "status", desc("created_at"), desc("id")),
+        Index("ix_orders_requester", "requested_by", desc("created_at"), desc("id")),
+    )
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    order_no: str = Field(max_length=32)
+    source: str = Field(max_length=16)
+    external_order_id: str | None = Field(default=None, max_length=128)
+    status: str = Field(
+        default="pending", max_length=16, sa_column_kwargs={"server_default": "pending"}
+    )
+    total_amount: Decimal = Field(sa_type=Numeric(12, 2))
+    requested_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    idempotency_key: uuid.UUID
+    version: int = Field(
+        default=1, sa_type=BigInteger(), sa_column_kwargs={"server_default": "1"}
+    )
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    updated_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    paid_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    shipped_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    completed_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    canceled_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+
+
+class OrderReplay(SQLModel, table=True):
+    """Additional keys used when the same external order is delivered again."""
+
+    __tablename__ = "order_replays"
+
+    idempotency_key: uuid.UUID = Field(primary_key=True)
+    order_id: uuid.UUID = Field(foreign_key="orders.id", ondelete="RESTRICT")
+
+
+class OrderItem(SQLModel, table=True):
+    __tablename__ = "order_items"
+    __table_args__ = (
+        UniqueConstraint("order_id", "product_id", name="uq_order_items_product"),
+        CheckConstraint("product_id = product_ref", name="ck_order_items_product"),
+        CheckConstraint("quantity > 0", name="ck_order_items_quantity"),
+        CheckConstraint(
+            "unit_price >= 0 AND unit_price <> 'NaN'::numeric AND line_total = unit_price * quantity",
+            name="ck_order_items_amount",
+        ),
+        Index("ix_order_items_product", "product_id"),
+    )
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    order_id: uuid.UUID = Field(foreign_key="orders.id", ondelete="RESTRICT")
+    product_id: uuid.UUID = Field(foreign_key="products.id", ondelete="RESTRICT")
+    product_ref: uuid.UUID
+    product_name_snapshot: str = Field(max_length=255)
+    unit_price: Decimal = Field(sa_type=Numeric(12, 2))
+    line_total: Decimal = Field(sa_type=Numeric(12, 2))
+    quantity: int
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+
+class InventoryLog(SQLModel, table=True):
+    __tablename__ = "inventory_logs"
+    __table_args__ = (
+        CheckConstraint(
+            "product_id IS NULL OR product_id = product_ref",
+            name="ck_inventory_logs_product",
+        ),
+        CheckConstraint(
+            "kind IN ('inbound','count_adjustment','order_created','order_canceled')",
+            name="ck_inventory_logs_kind",
+        ),
+        CheckConstraint(
+            "(order_id IS NOT NULL) = (kind IN ('order_created','order_canceled')) AND "
+            "(order_id IS NULL OR operation_key = order_id)",
+            name="ck_inventory_logs_order",
+        ),
+        CheckConstraint(
+            "quantity_before >= 0 AND quantity_after >= 0 AND quantity_after = quantity_before::bigint + delta AND delta <> 0 AND "
+            "(kind = 'count_adjustment' OR (delta < 0) = (kind = 'order_created'))",
+            name="ck_inventory_logs_delta",
+        ),
+        UniqueConstraint(
+            "order_id", "product_ref", "kind", name="uq_inventory_logs_order"
+        ),
+        Index(
+            "uq_inventory_logs_manual",
+            "kind",
+            "operation_key",
+            "product_ref",
+            unique=True,
+            postgresql_where=text("kind IN ('inbound','count_adjustment')"),
+        ),
+        Index(
+            "ix_inventory_logs_product", "product_ref", desc("created_at"), desc("id")
+        ),
+        Index("ix_inventory_logs_order", "order_id", "created_at", "id"),
+    )
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    product_ref: uuid.UUID
+    product_id: uuid.UUID | None = Field(
+        default=None, foreign_key="products.id", ondelete="SET NULL"
+    )
+    order_id: uuid.UUID | None = Field(
+        default=None, foreign_key="orders.id", ondelete="SET NULL"
+    )
+    kind: str = Field(max_length=24)
+    delta: int
+    quantity_before: int
+    quantity_after: int
+    operation_key: uuid.UUID
+    note: str | None = Field(default=None, max_length=500)
+    actor_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+
+class InventoryOperation(SQLModel, table=True):
+    """Preserve the first response even for a count that did not change stock."""
+
+    __tablename__ = "inventory_operations"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('inbound','count_adjustment')",
+            name="ck_inventory_operations_kind",
+        ),
+    )
+    kind: str = Field(primary_key=True, max_length=24)
+    operation_key: uuid.UUID = Field(primary_key=True)
+    product_ref: uuid.UUID = Field(primary_key=True)
+    request_hash: str = Field(max_length=64)
+    response: dict[str, Any] = Field(sa_type=JSONB())
+
+
+class InventoryAlert(SQLModel, table=True):
+    __tablename__ = "inventory_alerts"
+    __table_args__ = (
+        CheckConstraint(
+            "product_id IS NULL OR product_id = product_ref",
+            name="ck_inventory_alerts_product",
+        ),
+        CheckConstraint(
+            "stock_at_trigger >= 0 AND threshold > stock_at_trigger",
+            name="ck_inventory_alerts_stock",
+        ),
+        CheckConstraint(
+            "(status = 'open' AND acknowledged_at IS NULL AND acknowledged_by IS NULL AND resolved_at IS NULL) OR "
+            "(status = 'acknowledged' AND acknowledged_at IS NOT NULL AND resolved_at IS NULL) OR "
+            "(status = 'resolved' AND resolved_at IS NOT NULL AND (acknowledged_at IS NOT NULL OR acknowledged_by IS NULL))",
+            name="ck_inventory_alerts_status",
+        ),
+        CheckConstraint(
+            "acknowledged_at >= triggered_at AND resolved_at >= coalesce(acknowledged_at,triggered_at)",
+            name="ck_inventory_alerts_times",
+        ),
+        Index(
+            "ix_inventory_alerts_product",
+            "product_ref",
+            desc("triggered_at"),
+            desc("id"),
+        ),
+        Index(
+            "uq_inventory_alerts_active",
+            "product_ref",
+            unique=True,
+            postgresql_where=text("status IN ('open','acknowledged')"),
+        ),
+    )
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    product_ref: uuid.UUID
+    product_id: uuid.UUID | None = Field(
+        default=None, foreign_key="products.id", ondelete="SET NULL"
+    )
+    threshold: int
+    stock_at_trigger: int
+    status: str = Field(
+        default="open", max_length=16, sa_column_kwargs={"server_default": "open"}
+    )
+    triggered_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    acknowledged_at: datetime | None = Field(
+        default=None, sa_type=DateTime(timezone=True)
+    )
+    resolved_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    acknowledged_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
 
 
 # Generic message

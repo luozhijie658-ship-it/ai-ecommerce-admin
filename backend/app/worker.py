@@ -1,4 +1,4 @@
-"""PostgreSQL selection, price comparison and listing worker."""
+"""PostgreSQL selection, price comparison, listing and RPA worker."""
 
 import argparse
 import logging
@@ -9,7 +9,7 @@ from datetime import datetime
 from sqlalchemy import Connection, Engine
 from sqlmodel import Session, col, select
 
-from app import comparison, listing_worker, providers, selection
+from app import comparison, listing_worker, providers, rpa_worker, selection
 from app.core.db import engine
 from app.models import (
     RUN_TIMEOUT,
@@ -198,7 +198,13 @@ def run_once(bind: Bind = engine, *, clock: Clock = get_datetime_utc) -> int:
     if comparison_job is not None:
         _execute(bind, comparison_job, clock)
     listed = listing_worker.run_once(bind, clock)
-    return int(selection_job is not None) + int(comparison_job is not None) + listed
+    automated = rpa_worker.run_once(bind, clock)
+    return (
+        int(selection_job is not None)
+        + int(comparison_job is not None)
+        + listed
+        + automated
+    )
 
 
 def main() -> None:

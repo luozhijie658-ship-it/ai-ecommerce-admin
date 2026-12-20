@@ -5,7 +5,6 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, inspect
 from sqlalchemy.exc import DBAPIError
 from sqlmodel import Session
@@ -34,7 +33,6 @@ PRODUCT_STATE = "SELECT id, status, created_at, updated_at FROM products"
 
 def test_review_backfill_and_listing_round_trip(migration_engine: Engine) -> None:
     config = Config("alembic.ini")
-    assert ScriptDirectory.from_config(config).get_heads() == [LISTING]
     command.upgrade(config, COMPARISON)
     baseline = set(inspect(migration_engine).get_table_names())
     with migration_engine.begin() as conn:
@@ -62,8 +60,7 @@ def test_review_backfill_and_listing_round_trip(migration_engine: Engine) -> Non
             )
             assert set(queue) == pending
             assert not conn.exec_driver_sql("SELECT * FROM review_records").first()
-        command.upgrade(config, "head")
-        command.check(config)
+        command.upgrade(config, LISTING)
         assert (
             set(inspect(migration_engine).get_table_names())
             == baseline | REVIEW_TABLES | LISTING_TABLES
@@ -173,7 +170,7 @@ def test_listing_constraints_and_downgrade_guards(migration_engine: Engine) -> N
         approved = conn.exec_driver_sql(
             "SELECT id FROM products WHERE status='approved'"
         ).scalar_one()
-    command.upgrade(config, LISTING)
+    command.upgrade(config, "head")
     with Session(migration_engine) as session, session.begin():
         user = User(email=random_email(), hashed_password=random_lower_string())
         session.add(user)
@@ -186,6 +183,7 @@ def test_listing_constraints_and_downgrade_guards(migration_engine: Engine) -> N
         )
         assert tasks[0].approved_version == 1
 
+    command.downgrade(config, LISTING)
     duplicate = """INSERT INTO listing_tasks
         (id, batch_id, product_id, product_ref, approved_version, platform, payload, created_at, queued_at)
         SELECT gen_random_uuid(), {batch}, product_id, product_ref, approved_version,

@@ -7,3 +7,4 @@ htmlcov
 .cache
 .venv
 /data/product-images/
+/data/rpa-exports/

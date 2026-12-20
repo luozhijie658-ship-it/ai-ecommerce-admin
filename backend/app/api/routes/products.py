@@ -6,7 +6,7 @@ from pydantic import StringConstraints
 from sqlalchemy import ColumnElement
 from sqlmodel import Session, col, func, select
 
-from app import product_images, reviews
+from app import inventory, product_images, reviews
 from app.api.automation import PageParams
 from app.api.deps import (
     CurrentUser,
@@ -17,6 +17,7 @@ from app.api.deps import (
 from app.listing import ensure_available
 from app.models import (
     Message,
+    OrderItem,
     Product,
     ProductCreate,
     ProductImageRequest,
@@ -178,6 +179,10 @@ def delete_product(session: SessionDep, id: uuid.UUID) -> Message:
             status_code=409, detail="Delist the product before deleting"
         )
     ensure_available(session, product.id)
+    history = select(OrderItem.id).where(OrderItem.product_id == id).limit(1)
+    if session.exec(history).first() is not None:
+        raise HTTPException(409, "商品存在订单历史，不能删除")
+    inventory.resolve_before_delete(session, id)
     session.delete(product)
     session.commit()
     return Message(message="Product deleted successfully")
