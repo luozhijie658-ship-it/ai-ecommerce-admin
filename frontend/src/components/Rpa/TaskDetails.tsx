@@ -3,7 +3,7 @@ import { useState } from "react"
 import {
   type Attempt,
   RpaService,
-  type Summary,
+  type app__rpa__Summary as Summary,
   type TaskDetail,
 } from "@/client"
 import { platforms, time } from "@/components/Automation/common"

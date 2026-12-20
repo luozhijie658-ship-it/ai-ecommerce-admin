@@ -151,6 +151,7 @@ def main() -> int:
             MAILPIT_HOST=mailbox,
             COMPARISON_PROVIDER="mock",
             LISTING_PROVIDER="mock",
+            SUPPORT_LLM_PROVIDER="mock",
             RPA_EXECUTOR="mock",
             RPA_EXPORT_ROOT=str(temp / "rpa-exports"),
             PLAYWRIGHT_RPA_FAILURE="1",

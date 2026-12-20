@@ -2,7 +2,7 @@
 
 import { type Client, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { comparisonCreateTargetData, comparisonCreateTargetErrors, comparisonCreateTargetResponses, comparisonListTargetsData, comparisonListTargetsErrors, comparisonListTargetsResponses, comparisonReadComparisonData, comparisonReadComparisonErrors, comparisonReadComparisonResponses, comparisonReadComparisonRunData, comparisonReadComparisonRunErrors, comparisonReadComparisonRunResponses, comparisonReadPriceHistoryData, comparisonReadPriceHistoryErrors, comparisonReadPriceHistoryResponses, comparisonRefreshComparisonData, comparisonRefreshComparisonErrors, comparisonRefreshComparisonResponses, comparisonUpdateTargetData, comparisonUpdateTargetErrors, comparisonUpdateTargetResponses, inventoryAcknowledgeAlertData, inventoryAcknowledgeAlertErrors, inventoryAcknowledgeAlertResponses, inventoryCountStockData, inventoryCountStockErrors, inventoryCountStockResponses, inventoryInboundData, inventoryInboundErrors, inventoryInboundResponses, inventoryReadAlertsData, inventoryReadAlertsErrors, inventoryReadAlertsResponses, inventoryReadLogsData, inventoryReadLogsErrors, inventoryReadLogsResponses, inventoryReadStockData, inventoryReadStockErrors, inventoryReadStockResponses, inventoryReadStocksData, inventoryReadStocksErrors, inventoryReadStocksResponses, inventorySetThresholdData, inventorySetThresholdErrors, inventorySetThresholdResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, listingCreateTasksData, listingCreateTasksErrors, listingCreateTasksResponses, listingReadAttemptsData, listingReadAttemptsErrors, listingReadAttemptsResponses, listingReadTaskData, listingReadTaskErrors, listingReadTaskResponses, listingReadTasksData, listingReadTasksErrors, listingReadTasksResponses, listingRetryTaskData, listingRetryTaskErrors, listingRetryTaskResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, ordersAdvanceOrderData, ordersAdvanceOrderErrors, ordersAdvanceOrderResponses, ordersCancelOrderData, ordersCancelOrderErrors, ordersCancelOrderResponses, ordersCreateOrderData, ordersCreateOrderErrors, ordersCreateOrderResponses, ordersReadOrderData, ordersReadOrderErrors, ordersReadOrderResponses, ordersReadOrdersData, ordersReadOrdersErrors, ordersReadOrdersResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productsCreateProductData, productsCreateProductErrors, productsCreateProductResponses, productsDeleteProductData, productsDeleteProductErrors, productsDeleteProductResponses, productsGenerateProductImageData, productsGenerateProductImageErrors, productsGenerateProductImageResponses, productsReadProductData, productsReadProductErrors, productsReadProductResponses, productsReadProductsData, productsReadProductsErrors, productsReadProductsResponses, productsUpdateProductData, productsUpdateProductErrors, productsUpdateProductResponses, productsUpdateProductStatusData, productsUpdateProductStatusErrors, productsUpdateProductStatusResponses, reviewsDecideReviewData, reviewsDecideReviewErrors, reviewsDecideReviewResponses, reviewsReadReviewHistoryData, reviewsReadReviewHistoryErrors, reviewsReadReviewHistoryResponses, reviewsReadReviewQueueData, reviewsReadReviewQueueErrors, reviewsReadReviewQueueResponses, reviewsSubmitReviewData, reviewsSubmitReviewErrors, reviewsSubmitReviewResponses, rpaCreateTaskData, rpaCreateTaskErrors, rpaCreateTaskResponses, rpaDownloadTaskData, rpaDownloadTaskErrors, rpaDownloadTaskResponses, rpaIssueTokenData, rpaIssueTokenErrors, rpaIssueTokenResponses, rpaListTokensData, rpaListTokensErrors, rpaListTokensResponses, rpaPullTasksData, rpaPullTasksErrors, rpaPullTasksResponses, rpaReadLogsData, rpaReadLogsErrors, rpaReadLogsResponses, rpaReadTaskData, rpaReadTaskErrors, rpaReadTaskResponses, rpaReadTasksData, rpaReadTasksErrors, rpaReadTasksResponses, rpaReceiveCallbackData, rpaReceiveCallbackErrors, rpaReceiveCallbackResponses, rpaRetryTaskData, rpaRetryTaskErrors, rpaRetryTaskResponses, rpaRevokeTokenData, rpaRevokeTokenErrors, rpaRevokeTokenResponses, selectionCreateTaskData, selectionCreateTaskErrors, selectionCreateTaskResponses, selectionImportCandidateData, selectionImportCandidateErrors, selectionImportCandidateResponses, selectionReadCandidatesData, selectionReadCandidatesErrors, selectionReadCandidatesResponses, selectionReadRunData, selectionReadRunErrors, selectionReadRunResponses, selectionReadRunsData, selectionReadRunsErrors, selectionReadRunsResponses, selectionReadTasksData, selectionReadTasksErrors, selectionReadTasksResponses, selectionSubmitRunData, selectionSubmitRunErrors, selectionSubmitRunResponses, selectionUpdateTaskData, selectionUpdateTaskErrors, selectionUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { comparisonCreateTargetData, comparisonCreateTargetErrors, comparisonCreateTargetResponses, comparisonListTargetsData, comparisonListTargetsErrors, comparisonListTargetsResponses, comparisonReadComparisonData, comparisonReadComparisonErrors, comparisonReadComparisonResponses, comparisonReadComparisonRunData, comparisonReadComparisonRunErrors, comparisonReadComparisonRunResponses, comparisonReadPriceHistoryData, comparisonReadPriceHistoryErrors, comparisonReadPriceHistoryResponses, comparisonRefreshComparisonData, comparisonRefreshComparisonErrors, comparisonRefreshComparisonResponses, comparisonUpdateTargetData, comparisonUpdateTargetErrors, comparisonUpdateTargetResponses, dashboardReadOrderTrendData, dashboardReadOrderTrendErrors, dashboardReadOrderTrendResponses, dashboardReadSummaryData, dashboardReadSummaryResponses, inventoryAcknowledgeAlertData, inventoryAcknowledgeAlertErrors, inventoryAcknowledgeAlertResponses, inventoryCountStockData, inventoryCountStockErrors, inventoryCountStockResponses, inventoryInboundData, inventoryInboundErrors, inventoryInboundResponses, inventoryReadAlertsData, inventoryReadAlertsErrors, inventoryReadAlertsResponses, inventoryReadLogsData, inventoryReadLogsErrors, inventoryReadLogsResponses, inventoryReadStockData, inventoryReadStockErrors, inventoryReadStockResponses, inventoryReadStocksData, inventoryReadStocksErrors, inventoryReadStocksResponses, inventorySetThresholdData, inventorySetThresholdErrors, inventorySetThresholdResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, listingCreateTasksData, listingCreateTasksErrors, listingCreateTasksResponses, listingReadAttemptsData, listingReadAttemptsErrors, listingReadAttemptsResponses, listingReadTaskData, listingReadTaskErrors, listingReadTaskResponses, listingReadTasksData, listingReadTasksErrors, listingReadTasksResponses, listingRetryTaskData, listingRetryTaskErrors, listingRetryTaskResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, ordersAdvanceOrderData, ordersAdvanceOrderErrors, ordersAdvanceOrderResponses, ordersCancelOrderData, ordersCancelOrderErrors, ordersCancelOrderResponses, ordersCreateOrderData, ordersCreateOrderErrors, ordersCreateOrderResponses, ordersReadOrderData, ordersReadOrderErrors, ordersReadOrderResponses, ordersReadOrdersData, ordersReadOrdersErrors, ordersReadOrdersResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productsCreateProductData, productsCreateProductErrors, productsCreateProductResponses, productsDeleteProductData, productsDeleteProductErrors, productsDeleteProductResponses, productsGenerateProductImageData, productsGenerateProductImageErrors, productsGenerateProductImageResponses, productsReadProductData, productsReadProductErrors, productsReadProductResponses, productsReadProductsData, productsReadProductsErrors, productsReadProductsResponses, productsUpdateProductData, productsUpdateProductErrors, productsUpdateProductResponses, productsUpdateProductStatusData, productsUpdateProductStatusErrors, productsUpdateProductStatusResponses, reviewsDecideReviewData, reviewsDecideReviewErrors, reviewsDecideReviewResponses, reviewsReadReviewHistoryData, reviewsReadReviewHistoryErrors, reviewsReadReviewHistoryResponses, reviewsReadReviewQueueData, reviewsReadReviewQueueErrors, reviewsReadReviewQueueResponses, reviewsSubmitReviewData, reviewsSubmitReviewErrors, reviewsSubmitReviewResponses, rpaCreateTaskData, rpaCreateTaskErrors, rpaCreateTaskResponses, rpaDownloadTaskData, rpaDownloadTaskErrors, rpaDownloadTaskResponses, rpaIssueTokenData, rpaIssueTokenErrors, rpaIssueTokenResponses, rpaListTokensData, rpaListTokensErrors, rpaListTokensResponses, rpaPullTasksData, rpaPullTasksErrors, rpaPullTasksResponses, rpaReadLogsData, rpaReadLogsErrors, rpaReadLogsResponses, rpaReadTaskData, rpaReadTaskErrors, rpaReadTaskResponses, rpaReadTasksData, rpaReadTasksErrors, rpaReadTasksResponses, rpaReceiveCallbackData, rpaReceiveCallbackErrors, rpaReceiveCallbackResponses, rpaRetryTaskData, rpaRetryTaskErrors, rpaRetryTaskResponses, rpaRevokeTokenData, rpaRevokeTokenErrors, rpaRevokeTokenResponses, selectionCreateTaskData, selectionCreateTaskErrors, selectionCreateTaskResponses, selectionImportCandidateData, selectionImportCandidateErrors, selectionImportCandidateResponses, selectionReadCandidatesData, selectionReadCandidatesErrors, selectionReadCandidatesResponses, selectionReadRunData, selectionReadRunErrors, selectionReadRunResponses, selectionReadRunsData, selectionReadRunsErrors, selectionReadRunsResponses, selectionReadTasksData, selectionReadTasksErrors, selectionReadTasksResponses, selectionSubmitRunData, selectionSubmitRunErrors, selectionSubmitRunResponses, selectionUpdateTaskData, selectionUpdateTaskErrors, selectionUpdateTaskResponses, supportCreateDocumentData, supportCreateDocumentErrors, supportCreateDocumentResponses, supportCreateSessionData, supportCreateSessionErrors, supportCreateSessionResponses, supportDeleteDocumentData, supportDeleteDocumentErrors, supportDeleteDocumentResponses, supportReadDocumentData, supportReadDocumentErrors, supportReadDocumentResponses, supportReadDocumentsData, supportReadDocumentsErrors, supportReadDocumentsResponses, supportReadMessagesData, supportReadMessagesErrors, supportReadMessagesResponses, supportReadSessionsData, supportReadSessionsErrors, supportReadSessionsResponses, supportSendQuestionData, supportSendQuestionErrors, supportSendQuestionResponses, supportUpdateDocumentData, supportUpdateDocumentErrors, supportUpdateDocumentResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -1105,6 +1105,157 @@ export class OrdersService {
             responseType: 'json',
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/orders/{order_id}/cancel',
+            ...options
+        });
+    }
+}
+
+export class SupportService {
+    /**
+     * Read Documents
+     */
+    public static readDocuments<ThrowOnError extends boolean = true>(options?: Options<supportReadDocumentsData, ThrowOnError>) {
+        return (options?.client ?? client).get<supportReadDocumentsResponses, supportReadDocumentsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/support/documents',
+            ...options
+        });
+    }
+
+    /**
+     * Create Document
+     */
+    public static createDocument<ThrowOnError extends boolean = true>(options: Options<supportCreateDocumentData, ThrowOnError>) {
+        return (options.client ?? client).post<supportCreateDocumentResponses, supportCreateDocumentErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/support/documents',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Delete Document
+     */
+    public static deleteDocument<ThrowOnError extends boolean = true>(options: Options<supportDeleteDocumentData, ThrowOnError>) {
+        return (options.client ?? client).delete<supportDeleteDocumentResponses, supportDeleteDocumentErrors, ThrowOnError>({
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/support/documents/{document_id}',
+            ...options
+        });
+    }
+
+    /**
+     * Read Document
+     */
+    public static readDocument<ThrowOnError extends boolean = true>(options: Options<supportReadDocumentData, ThrowOnError>) {
+        return (options.client ?? client).get<supportReadDocumentResponses, supportReadDocumentErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/support/documents/{document_id}',
+            ...options
+        });
+    }
+
+    /**
+     * Update Document
+     */
+    public static updateDocument<ThrowOnError extends boolean = true>(options: Options<supportUpdateDocumentData, ThrowOnError>) {
+        return (options.client ?? client).patch<supportUpdateDocumentResponses, supportUpdateDocumentErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/support/documents/{document_id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Read Sessions
+     */
+    public static readSessions<ThrowOnError extends boolean = true>(options?: Options<supportReadSessionsData, ThrowOnError>) {
+        return (options?.client ?? client).get<supportReadSessionsResponses, supportReadSessionsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/support/sessions',
+            ...options
+        });
+    }
+
+    /**
+     * Create Session
+     */
+    public static createSession<ThrowOnError extends boolean = true>(options: Options<supportCreateSessionData, ThrowOnError>) {
+        return (options.client ?? client).post<supportCreateSessionResponses, supportCreateSessionErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/support/sessions',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Read Messages
+     */
+    public static readMessages<ThrowOnError extends boolean = true>(options: Options<supportReadMessagesData, ThrowOnError>) {
+        return (options.client ?? client).get<supportReadMessagesResponses, supportReadMessagesErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/support/sessions/{session_id}/messages',
+            ...options
+        });
+    }
+
+    /**
+     * Send Question
+     */
+    public static sendQuestion<ThrowOnError extends boolean = true>(options: Options<supportSendQuestionData, ThrowOnError>) {
+        return (options.client ?? client).post<supportSendQuestionResponses, supportSendQuestionErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/support/sessions/{session_id}/messages',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class DashboardService {
+    /**
+     * Read Summary
+     */
+    public static readSummary<ThrowOnError extends boolean = true>(options?: Options<dashboardReadSummaryData, ThrowOnError>) {
+        return (options?.client ?? client).get<dashboardReadSummaryResponses, unknown, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/dashboard/summary',
+            ...options
+        });
+    }
+
+    /**
+     * Read Order Trend
+     */
+    public static readOrderTrend<ThrowOnError extends boolean = true>(options?: Options<dashboardReadOrderTrendData, ThrowOnError>) {
+        return (options?.client ?? client).get<dashboardReadOrderTrendResponses, dashboardReadOrderTrendErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/dashboard/order-trend',
             ...options
         });
     }

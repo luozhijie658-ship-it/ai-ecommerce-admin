@@ -4,7 +4,7 @@ import { Download, RefreshCw, RotateCcw } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
-import { RpaService, type Summary } from "@/client"
+import { RpaService, type app__rpa__Summary as Summary } from "@/client"
 import { showError, time } from "@/components/Automation/common"
 import { dateRange } from "@/components/Automation/dateRange"
 import { FilterSelect } from "@/components/Automation/FilterSelect"

@@ -1,8 +1,10 @@
 import {
+  BookOpenText,
   Bot,
   Briefcase,
   ChartNoAxesCombined,
   ClipboardCheck,
+  Headset,
   Home,
   Package,
   ScanSearch,
@@ -25,7 +27,7 @@ import { type Item, Main } from "./Main"
 import { User } from "./User"
 
 const baseItems: Item[] = [
-  { icon: Home, title: "Dashboard", path: "/" },
+  { icon: Home, title: "经营数据看板", path: "/" },
   { icon: Package, title: "商品库管理", path: "/products" },
   { icon: ScanSearch, title: "自动选品", path: "/selection" },
   { icon: ChartNoAxesCombined, title: "自动比价", path: "/comparison" },
@@ -34,6 +36,8 @@ const baseItems: Item[] = [
   { icon: Bot, title: "影刀 RPA", path: "/rpa" },
   { icon: Warehouse, title: "库存管理", path: "/inventory" },
   { icon: ShoppingBag, title: "订单管理", path: "/orders" },
+  { icon: Headset, title: "AI 智能客服", path: "/support" },
+  { icon: BookOpenText, title: "知识库管理", path: "/support/documents" },
   { icon: Briefcase, title: "Items", path: "/items" },
 ]
 

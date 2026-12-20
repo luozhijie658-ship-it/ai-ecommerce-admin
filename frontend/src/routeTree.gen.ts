@@ -25,6 +25,8 @@ import { Route as LayoutReviewsRouteImport } from './routes/_layout/reviews'
 import { Route as LayoutRpaRouteImport } from './routes/_layout/rpa'
 import { Route as LayoutSelectionRouteImport } from './routes/_layout/selection'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
+import { Route as LayoutSupportRouteImport } from './routes/_layout/support'
+import { Route as LayoutSupportDocumentsRouteImport } from './routes/_layout/support_.documents'
 
 const LayoutRoute = LayoutRouteImport.update({
   id: '/_layout',
@@ -105,6 +107,16 @@ const LayoutSettingsRoute = LayoutSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutSupportRoute = LayoutSupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutSupportDocumentsRoute = LayoutSupportDocumentsRouteImport.update({
+  id: '/support_/documents',
+  path: '/support/documents',
+  getParentRoute: () => LayoutRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof LayoutIndexRoute
@@ -122,6 +134,8 @@ export interface FileRoutesByFullPath {
   '/rpa': typeof LayoutRpaRoute
   '/selection': typeof LayoutSelectionRoute
   '/settings': typeof LayoutSettingsRoute
+  '/support': typeof LayoutSupportRoute
+  '/support/documents': typeof LayoutSupportDocumentsRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -138,7 +152,9 @@ export interface FileRoutesByTo {
   '/rpa': typeof LayoutRpaRoute
   '/selection': typeof LayoutSelectionRoute
   '/settings': typeof LayoutSettingsRoute
+  '/support': typeof LayoutSupportRoute
   '/': typeof LayoutIndexRoute
+  '/support/documents': typeof LayoutSupportDocumentsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -157,7 +173,9 @@ export interface FileRoutesById {
   '/_layout/rpa': typeof LayoutRpaRoute
   '/_layout/selection': typeof LayoutSelectionRoute
   '/_layout/settings': typeof LayoutSettingsRoute
+  '/_layout/support': typeof LayoutSupportRoute
   '/_layout/': typeof LayoutIndexRoute
+  '/_layout/support_/documents': typeof LayoutSupportDocumentsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -177,6 +195,8 @@ export interface FileRouteTypes {
     | '/rpa'
     | '/selection'
     | '/settings'
+    | '/support'
+    | '/support/documents'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -193,7 +213,9 @@ export interface FileRouteTypes {
     | '/rpa'
     | '/selection'
     | '/settings'
+    | '/support'
     | '/'
+    | '/support/documents'
   id:
     | '__root__'
     | '/_layout'
@@ -211,7 +233,9 @@ export interface FileRouteTypes {
     | '/_layout/rpa'
     | '/_layout/selection'
     | '/_layout/settings'
+    | '/_layout/support'
     | '/_layout/'
+    | '/_layout/support_/documents'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -335,6 +359,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutSettingsRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/support': {
+      id: '/_layout/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof LayoutSupportRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/support_/documents': {
+      id: '/_layout/support_/documents'
+      path: '/support/documents'
+      fullPath: '/support/documents'
+      preLoaderRoute: typeof LayoutSupportDocumentsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
   }
 }
 
@@ -350,7 +388,9 @@ interface LayoutRouteChildren {
   LayoutRpaRoute: typeof LayoutRpaRoute
   LayoutSelectionRoute: typeof LayoutSelectionRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
+  LayoutSupportRoute: typeof LayoutSupportRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
+  LayoutSupportDocumentsRoute: typeof LayoutSupportDocumentsRoute
 }
 
 const LayoutRouteChildren: LayoutRouteChildren = {
@@ -365,7 +405,9 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutRpaRoute: LayoutRpaRoute,
   LayoutSelectionRoute: LayoutSelectionRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
+  LayoutSupportRoute: LayoutSupportRoute,
   LayoutIndexRoute: LayoutIndexRoute,
+  LayoutSupportDocumentsRoute: LayoutSupportDocumentsRoute,
 }
 
 const LayoutRouteWithChildren =

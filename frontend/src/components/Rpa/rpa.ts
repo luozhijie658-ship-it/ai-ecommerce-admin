@@ -1,4 +1,4 @@
-import { RpaService, type Summary } from "@/client"
+import { RpaService, type app__rpa__Summary as Summary } from "@/client"
 
 export const scenarios = {
   listing_form: "自动填表上架",

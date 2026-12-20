@@ -9,7 +9,7 @@ import {
   type ReportPayload,
   RpaService,
   type rpaCreateTaskData,
-  type Summary,
+  type app__rpa__Summary as Summary,
 } from "@/client"
 import { automationError, platforms } from "@/components/Automation/common"
 import { ProductPicker } from "@/components/Automation/ProductPicker"

@@ -269,6 +269,12 @@ export type CandidatePublic = {
     product_id: string | null;
 };
 
+export type Citation = ({
+    source_type: 'faq' | 'policy';
+} & DocumentCitation) | ({
+    source_type: 'product';
+} & ProductCitation);
+
 /**
  * ComparisonOverview
  */
@@ -453,6 +459,8 @@ export type Count = {
     counted_stock: number;
 };
 
+export type Days = 7 | 30;
+
 /**
  * Dispatch
  */
@@ -483,6 +491,178 @@ export type Dispatch = {
      * Callback Url
      */
     callback_url: string;
+};
+
+/**
+ * DocumentCitation
+ */
+export type DocumentCitation = {
+    /**
+     * Source Type
+     */
+    source_type: 'policy' | 'faq';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Document Id
+     */
+    document_id: string;
+    /**
+     * Document Version
+     */
+    document_version: number;
+    /**
+     * Chunk Id
+     */
+    chunk_id: string;
+    /**
+     * Snippet
+     */
+    snippet: string;
+};
+
+/**
+ * DocumentCreate
+ */
+export type DocumentCreate = {
+    /**
+     * Kind
+     */
+    kind: 'policy' | 'faq';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Body
+     */
+    body: string;
+};
+
+/**
+ * DocumentDetail
+ */
+export type DocumentDetail = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'policy' | 'faq';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Chunk Count
+     */
+    chunk_count: number;
+    /**
+     * Created By
+     */
+    created_by: string | null;
+    /**
+     * Updated By
+     */
+    updated_by: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+    /**
+     * Body
+     */
+    body: string;
+};
+
+/**
+ * DocumentPage
+ */
+export type DocumentPage = {
+    /**
+     * Data
+     */
+    data: Array<DocumentSummary>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * DocumentSummary
+ */
+export type DocumentSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Kind
+     */
+    kind: 'policy' | 'faq';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Chunk Count
+     */
+    chunk_count: number;
+    /**
+     * Created By
+     */
+    created_by: string | null;
+    /**
+     * Updated By
+     */
+    updated_by: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
+ * DocumentUpdate
+ */
+export type DocumentUpdate = {
+    /**
+     * Expected Version
+     */
+    expected_version: number;
+    /**
+     * Kind
+     */
+    kind?: 'policy' | 'faq';
+    /**
+     * Title
+     */
+    title?: string;
+    /**
+     * Body
+     */
+    body?: string;
 };
 
 /**
@@ -994,6 +1174,45 @@ export type Message = {
 };
 
 /**
+ * MessagePublic
+ */
+export type MessagePublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Turn No
+     */
+    turn_no: number;
+    /**
+     * Role
+     */
+    role: 'user' | 'assistant';
+    /**
+     * Content
+     */
+    content: string;
+    /**
+     * Product Id
+     */
+    product_id: string | null;
+    provider: Provider | null;
+    /**
+     * Outcome
+     */
+    outcome: 'answered' | 'handoff' | null;
+    /**
+     * Citations
+     */
+    citations: Array<Citation>;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
  * NewPassword
  */
 export type NewPassword = {
@@ -1005,6 +1224,16 @@ export type NewPassword = {
      * New Password
      */
     new_password: string;
+};
+
+/**
+ * NewSession
+ */
+export type NewSession = {
+    /**
+     * Title
+     */
+    title: string;
 };
 
 /**
@@ -1110,6 +1339,24 @@ export type OrderLine = {
 };
 
 /**
+ * OrderPoint
+ */
+export type OrderPoint = {
+    /**
+     * Date
+     */
+    date: string;
+    /**
+     * Order Count
+     */
+    order_count: number;
+    /**
+     * Effective Gmv
+     */
+    effective_gmv: string;
+};
+
+/**
  * OrderPublic
  */
 export type OrderPublic = {
@@ -1190,6 +1437,29 @@ export type OrderTransition = {
 };
 
 /**
+ * OrderTrend
+ */
+export type OrderTrend = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    /**
+     * Timezone
+     */
+    timezone?: 'UTC';
+    days: Days;
+    /**
+     * Start Date
+     */
+    start_date: string;
+    /**
+     * Data
+     */
+    data: Array<OrderPoint>;
+};
+
+/**
  * Page[AlertPublic]
  */
 export type Page_AlertPublic_ = {
@@ -1246,6 +1516,20 @@ export type Page_LogPublic_ = {
 };
 
 /**
+ * Page[MessagePublic]
+ */
+export type Page_MessagePublic_ = {
+    /**
+     * Data
+     */
+    data: Array<MessagePublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * Page[OrderPublic]
  */
 export type Page_OrderPublic_ = {
@@ -1253,6 +1537,20 @@ export type Page_OrderPublic_ = {
      * Data
      */
     data: Array<OrderPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * Page[SessionPublic]
+ */
+export type Page_SessionPublic_ = {
+    /**
+     * Data
+     */
+    data: Array<SessionPublic>;
     /**
      * Count
      */
@@ -1280,7 +1578,7 @@ export type Page_Summary_ = {
     /**
      * Data
      */
-    data: Array<Summary>;
+    data: Array<app__rpa__Summary>;
     /**
      * Count
      */
@@ -1321,6 +1619,36 @@ export type PrivateUserCreate = {
      * Is Verified
      */
     is_verified?: boolean;
+};
+
+/**
+ * ProductCitation
+ */
+export type ProductCitation = {
+    /**
+     * Source Type
+     */
+    source_type?: 'product';
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Stock Updated At
+     */
+    stock_updated_at: string;
+    /**
+     * Snippet
+     */
+    snippet: string;
 };
 
 /**
@@ -1485,6 +1813,32 @@ export type ProductUpdate = {
 };
 
 /**
+ * ProductsByStatus
+ */
+export type ProductsByStatus = {
+    /**
+     * Pending Review
+     */
+    pending_review: number;
+    /**
+     * Approved
+     */
+    approved: number;
+    /**
+     * Rejected
+     */
+    rejected: number;
+    /**
+     * Listed
+     */
+    listed: number;
+    /**
+     * Delisted
+     */
+    delisted: number;
+};
+
+/**
  * ProductsPublic
  */
 export type ProductsPublic = {
@@ -1497,6 +1851,8 @@ export type ProductsPublic = {
      */
     count: number;
 };
+
+export type Provider = 'mock' | 'openai';
 
 /**
  * Pull
@@ -1514,6 +1870,20 @@ export type Pull = {
      * Limit
      */
     limit?: number;
+};
+
+/**
+ * Question
+ */
+export type Question = {
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Product Id
+     */
+    product_id?: string | null;
 };
 
 /**
@@ -1888,6 +2258,32 @@ export type SelectionRunPublic = {
 };
 
 /**
+ * SessionPublic
+ */
+export type SessionPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Last Turn
+     */
+    last_turn: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
  * StockChange
  */
 export type StockChange = {
@@ -1973,75 +2369,29 @@ export type SubmittedReview = {
 };
 
 /**
- * Summary
+ * SupportMetrics
  */
-export type Summary = {
+export type SupportMetrics = {
     /**
-     * Id
+     * Question Count
      */
-    id: string;
+    question_count: number;
     /**
-     * Scenario
+     * Answered Count
      */
-    scenario: 'listing_form' | 'report_export';
+    answered_count: number;
     /**
-     * Provider
+     * Handoff Count
      */
-    provider: 'mock' | 'yingdao';
+    handoff_count: number;
     /**
-     * Status
+     * Hit Rate Pct
      */
-    status: 'queued' | 'dispatched' | 'running' | 'succeeded' | 'failed';
+    hit_rate_pct: string | null;
     /**
-     * Attempt No
+     * Handoff Rate Pct
      */
-    attempt_no: number;
-    /**
-     * Max Retries
-     */
-    max_retries: number;
-    /**
-     * Created At
-     */
-    created_at: string;
-    /**
-     * Dispatched At
-     */
-    dispatched_at: string | null;
-    /**
-     * Started At
-     */
-    started_at: string | null;
-    /**
-     * Finished At
-     */
-    finished_at: string | null;
-    /**
-     * Lease Until
-     */
-    lease_until: string | null;
-    /**
-     * Duration Ms
-     */
-    duration_ms: number | null;
-    /**
-     * Error Code
-     */
-    error_code: string | null;
-    /**
-     * Error Detail
-     */
-    error_detail: string | null;
-    /**
-     * Result
-     */
-    result: {
-        [key: string]: unknown;
-    } | null;
-    /**
-     * Download Url
-     */
-    download_url?: string | null;
+    handoff_rate_pct: string | null;
 };
 
 /**
@@ -2220,6 +2570,24 @@ export type TaskDetail = {
 };
 
 /**
+ * TaskMetrics
+ */
+export type TaskMetrics = {
+    /**
+     * Succeeded
+     */
+    succeeded: number;
+    /**
+     * Failed
+     */
+    failed: number;
+    /**
+     * Success Rate Pct
+     */
+    success_rate_pct: string | null;
+};
+
+/**
  * TaskPublic
  */
 export type TaskPublic = {
@@ -2387,6 +2755,14 @@ export type TokenRequest = {
      * Rotate Token Id
      */
     rotate_token_id?: string | null;
+};
+
+/**
+ * Turn
+ */
+export type Turn = {
+    question: MessagePublic;
+    answer: MessagePublic;
 };
 
 /**
@@ -2600,6 +2976,40 @@ export type app__api__routes__selection__TaskCreate = {
 };
 
 /**
+ * Summary
+ */
+export type app__dashboard__Summary = {
+    /**
+     * As Of
+     */
+    as_of: string;
+    products_by_status: ProductsByStatus;
+    /**
+     * Comparison Provider
+     */
+    comparison_provider: 'mock' | 'real';
+    /**
+     * Comparison Alert Count
+     */
+    comparison_alert_count: number;
+    /**
+     * Order Count
+     */
+    order_count: number;
+    /**
+     * Effective Gmv
+     */
+    effective_gmv: string;
+    /**
+     * Low Stock Alert Count
+     */
+    low_stock_alert_count: number;
+    listing: TaskMetrics;
+    rpa: TaskMetrics;
+    support: SupportMetrics;
+};
+
+/**
  * ItemPublic
  */
 export type app__models__ItemPublic = {
@@ -2649,6 +3059,78 @@ export type app__orders__ItemPublic = {
      * Line Total
      */
     line_total: string;
+};
+
+/**
+ * Summary
+ */
+export type app__rpa__Summary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Scenario
+     */
+    scenario: 'listing_form' | 'report_export';
+    /**
+     * Provider
+     */
+    provider: 'mock' | 'yingdao';
+    /**
+     * Status
+     */
+    status: 'queued' | 'dispatched' | 'running' | 'succeeded' | 'failed';
+    /**
+     * Attempt No
+     */
+    attempt_no: number;
+    /**
+     * Max Retries
+     */
+    max_retries: number;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Dispatched At
+     */
+    dispatched_at: string | null;
+    /**
+     * Started At
+     */
+    started_at: string | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Lease Until
+     */
+    lease_until: string | null;
+    /**
+     * Duration Ms
+     */
+    duration_ms: number | null;
+    /**
+     * Error Code
+     */
+    error_code: string | null;
+    /**
+     * Error Detail
+     */
+    error_detail: string | null;
+    /**
+     * Result
+     */
+    result: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Download Url
+     */
+    download_url?: string | null;
 };
 
 /**
@@ -4397,7 +4879,7 @@ export type rpaReceiveCallbackResponses = {
     /**
      * Successful Response
      */
-    200: Summary;
+    200: app__rpa__Summary;
 };
 
 export type rpaReceiveCallbackResponse = rpaReceiveCallbackResponses[keyof rpaReceiveCallbackResponses];
@@ -4482,7 +4964,7 @@ export type rpaCreateTaskResponses = {
     /**
      * Successful Response
      */
-    202: Summary;
+    202: app__rpa__Summary;
 };
 
 export type rpaCreateTaskResponse = rpaCreateTaskResponses[keyof rpaCreateTaskResponses];
@@ -5181,6 +5663,345 @@ export type ordersCancelOrderResponses = {
 };
 
 export type ordersCancelOrderResponse = ordersCancelOrderResponses[keyof ordersCancelOrderResponses];
+
+export type supportReadDocumentsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Kind
+         */
+        kind?: 'policy' | 'faq' | null;
+        /**
+         * Q
+         */
+        q?: string | null;
+    };
+    url: '/api/v1/support/documents';
+};
+
+export type supportReadDocumentsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type supportReadDocumentsError = supportReadDocumentsErrors[keyof supportReadDocumentsErrors];
+
+export type supportReadDocumentsResponses = {
+    /**
+     * Successful Response
+     */
+    200: DocumentPage;
+};
+
+export type supportReadDocumentsResponse = supportReadDocumentsResponses[keyof supportReadDocumentsResponses];
+
+export type supportCreateDocumentData = {
+    body: DocumentCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/support/documents';
+};
+
+export type supportCreateDocumentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type supportCreateDocumentError = supportCreateDocumentErrors[keyof supportCreateDocumentErrors];
+
+export type supportCreateDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    201: DocumentDetail;
+};
+
+export type supportCreateDocumentResponse = supportCreateDocumentResponses[keyof supportCreateDocumentResponses];
+
+export type supportDeleteDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * Document Id
+         */
+        document_id: string;
+    };
+    query: {
+        /**
+         * Expected Version
+         */
+        expected_version: number;
+    };
+    url: '/api/v1/support/documents/{document_id}';
+};
+
+export type supportDeleteDocumentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type supportDeleteDocumentError = supportDeleteDocumentErrors[keyof supportDeleteDocumentErrors];
+
+export type supportDeleteDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type supportDeleteDocumentResponse = supportDeleteDocumentResponses[keyof supportDeleteDocumentResponses];
+
+export type supportReadDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * Document Id
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/api/v1/support/documents/{document_id}';
+};
+
+export type supportReadDocumentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type supportReadDocumentError = supportReadDocumentErrors[keyof supportReadDocumentErrors];
+
+export type supportReadDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    200: DocumentDetail;
+};
+
+export type supportReadDocumentResponse = supportReadDocumentResponses[keyof supportReadDocumentResponses];
+
+export type supportUpdateDocumentData = {
+    body: DocumentUpdate;
+    path: {
+        /**
+         * Document Id
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/api/v1/support/documents/{document_id}';
+};
+
+export type supportUpdateDocumentErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type supportUpdateDocumentError = supportUpdateDocumentErrors[keyof supportUpdateDocumentErrors];
+
+export type supportUpdateDocumentResponses = {
+    /**
+     * Successful Response
+     */
+    200: DocumentDetail;
+};
+
+export type supportUpdateDocumentResponse = supportUpdateDocumentResponses[keyof supportUpdateDocumentResponses];
+
+export type supportReadSessionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/support/sessions';
+};
+
+export type supportReadSessionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type supportReadSessionsError = supportReadSessionsErrors[keyof supportReadSessionsErrors];
+
+export type supportReadSessionsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Page_SessionPublic_;
+};
+
+export type supportReadSessionsResponse = supportReadSessionsResponses[keyof supportReadSessionsResponses];
+
+export type supportCreateSessionData = {
+    body: NewSession;
+    path?: never;
+    query?: never;
+    url: '/api/v1/support/sessions';
+};
+
+export type supportCreateSessionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type supportCreateSessionError = supportCreateSessionErrors[keyof supportCreateSessionErrors];
+
+export type supportCreateSessionResponses = {
+    /**
+     * Successful Response
+     */
+    201: SessionPublic;
+};
+
+export type supportCreateSessionResponse = supportCreateSessionResponses[keyof supportCreateSessionResponses];
+
+export type supportReadMessagesData = {
+    body?: never;
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/support/sessions/{session_id}/messages';
+};
+
+export type supportReadMessagesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type supportReadMessagesError = supportReadMessagesErrors[keyof supportReadMessagesErrors];
+
+export type supportReadMessagesResponses = {
+    /**
+     * Successful Response
+     */
+    200: Page_MessagePublic_;
+};
+
+export type supportReadMessagesResponse = supportReadMessagesResponses[keyof supportReadMessagesResponses];
+
+export type supportSendQuestionData = {
+    body: Question;
+    headers: {
+        /**
+         * Idempotency-Key
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Session Id
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/api/v1/support/sessions/{session_id}/messages';
+};
+
+export type supportSendQuestionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type supportSendQuestionError = supportSendQuestionErrors[keyof supportSendQuestionErrors];
+
+export type supportSendQuestionResponses = {
+    /**
+     * Successful Response
+     */
+    200: Turn;
+};
+
+export type supportSendQuestionResponse = supportSendQuestionResponses[keyof supportSendQuestionResponses];
+
+export type dashboardReadSummaryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/dashboard/summary';
+};
+
+export type dashboardReadSummaryResponses = {
+    /**
+     * Successful Response
+     */
+    200: app__dashboard__Summary;
+};
+
+export type dashboardReadSummaryResponse = dashboardReadSummaryResponses[keyof dashboardReadSummaryResponses];
+
+export type dashboardReadOrderTrendData = {
+    body?: never;
+    path?: never;
+    query?: {
+        days?: Days;
+    };
+    url: '/api/v1/dashboard/order-trend';
+};
+
+export type dashboardReadOrderTrendErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type dashboardReadOrderTrendError = dashboardReadOrderTrendErrors[keyof dashboardReadOrderTrendErrors];
+
+export type dashboardReadOrderTrendResponses = {
+    /**
+     * Successful Response
+     */
+    200: OrderTrend;
+};
+
+export type dashboardReadOrderTrendResponse = dashboardReadOrderTrendResponses[keyof dashboardReadOrderTrendResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

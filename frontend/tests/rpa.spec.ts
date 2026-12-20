@@ -4,7 +4,7 @@ import {
   type IssuedToken,
   ProductsService,
   RpaService,
-  type Summary,
+  type app__rpa__Summary as Summary,
 } from "../src/client"
 import { approveProduct, button, test } from "./utils/automation"
 
