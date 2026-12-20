@@ -14,7 +14,9 @@ export default defineConfig({
         strategy: "byTags",
         methods: "static",
         containerName: "{{name}}Service",
-        methodName: (name: string): string => name.replace(/^[^-]*-/, ""),
+        // FastAPI uses <tag>-<function_name>, and tags can contain hyphens.
+        methodName: (name: string): string =>
+          name.slice(name.lastIndexOf("-") + 1),
       },
     },
   ],

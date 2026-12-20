@@ -15,6 +15,7 @@ import { Route as RecoverPasswordRouteImport } from './routes/recover-password'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
+import { Route as LayoutAuditLogsRouteImport } from './routes/_layout/audit-logs'
 import { Route as LayoutComparisonRouteImport } from './routes/_layout/comparison'
 import { Route as LayoutInventoryRouteImport } from './routes/_layout/inventory'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
@@ -55,6 +56,11 @@ const LayoutIndexRoute = LayoutIndexRouteImport.update({
 const LayoutAdminRoute = LayoutAdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutAuditLogsRoute = LayoutAuditLogsRouteImport.update({
+  id: '/audit-logs',
+  path: '/audit-logs',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutComparisonRoute = LayoutComparisonRouteImport.update({
@@ -124,6 +130,7 @@ export interface FileRoutesByFullPath {
   '/recover-password': typeof RecoverPasswordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/admin': typeof LayoutAdminRoute
+  '/audit-logs': typeof LayoutAuditLogsRoute
   '/comparison': typeof LayoutComparisonRoute
   '/inventory': typeof LayoutInventoryRoute
   '/items': typeof LayoutItemsRoute
@@ -142,6 +149,7 @@ export interface FileRoutesByTo {
   '/recover-password': typeof RecoverPasswordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/admin': typeof LayoutAdminRoute
+  '/audit-logs': typeof LayoutAuditLogsRoute
   '/comparison': typeof LayoutComparisonRoute
   '/inventory': typeof LayoutInventoryRoute
   '/items': typeof LayoutItemsRoute
@@ -163,6 +171,7 @@ export interface FileRoutesById {
   '/recover-password': typeof RecoverPasswordRoute
   '/reset-password': typeof ResetPasswordRoute
   '/_layout/admin': typeof LayoutAdminRoute
+  '/_layout/audit-logs': typeof LayoutAuditLogsRoute
   '/_layout/comparison': typeof LayoutComparisonRoute
   '/_layout/inventory': typeof LayoutInventoryRoute
   '/_layout/items': typeof LayoutItemsRoute
@@ -185,6 +194,7 @@ export interface FileRouteTypes {
     | '/recover-password'
     | '/reset-password'
     | '/admin'
+    | '/audit-logs'
     | '/comparison'
     | '/inventory'
     | '/items'
@@ -203,6 +213,7 @@ export interface FileRouteTypes {
     | '/recover-password'
     | '/reset-password'
     | '/admin'
+    | '/audit-logs'
     | '/comparison'
     | '/inventory'
     | '/items'
@@ -223,6 +234,7 @@ export interface FileRouteTypes {
     | '/recover-password'
     | '/reset-password'
     | '/_layout/admin'
+    | '/_layout/audit-logs'
     | '/_layout/comparison'
     | '/_layout/inventory'
     | '/_layout/items'
@@ -287,6 +299,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof LayoutAdminRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/audit-logs': {
+      id: '/_layout/audit-logs'
+      path: '/audit-logs'
+      fullPath: '/audit-logs'
+      preLoaderRoute: typeof LayoutAuditLogsRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/comparison': {
@@ -378,6 +397,7 @@ declare module '@tanstack/react-router' {
 
 interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
+  LayoutAuditLogsRoute: typeof LayoutAuditLogsRoute
   LayoutComparisonRoute: typeof LayoutComparisonRoute
   LayoutInventoryRoute: typeof LayoutInventoryRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
@@ -395,6 +415,7 @@ interface LayoutRouteChildren {
 
 const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
+  LayoutAuditLogsRoute: LayoutAuditLogsRoute,
   LayoutComparisonRoute: LayoutComparisonRoute,
   LayoutInventoryRoute: LayoutInventoryRoute,
   LayoutItemsRoute: LayoutItemsRoute,

@@ -441,6 +441,27 @@ docker compose up -d --build --wait backend worker
 - `backend/tests/utils/`　[`item.py`](../backend/tests/utils/item.py)、[`user.py`](../backend/tests/utils/user.py)
 - `docs/`　[`progress.md`](../docs/progress.md)
 
+### 模块 10 前端实测
+
+基于 `87b5916` 后的工作区。**角色 3 前端已完成，静态资源构建路径 P1 在本轮验证环境中关闭。** 下文保留原始基线和方案。未改后端 Python、迁移或根目录 Compose 配置，未替换本机正在运行的业务服务。
+
+- [x] 由开发环境 OpenAPI 执行 `npm run generate-client`，生成[列表和导出方法](../frontend/src/client/sdk.gen.ts)及类型。重建路由树，新增[审计日志](../frontend/src/routes/_layout/audit-logs.tsx)。管理员可按动作、资源类型、操作者邮箱、UTC 起止日期和关键词组合查询。运营无菜单，直访提示没有权限并返回看板，不请求审计数据。
+- [x] 按服务端倒序和总数分页，每页 20、50 或 100 条。详情复用列表行，支持复制资源 ID、键盘关闭和焦点返回。导出只发送已应用的筛选，不带分页。检查 CSV 类型并解析 Blob 中的 JSON 错误。权限复核时隐藏数据，退出、切号或降权时取消请求并清理缓存。
+- [x] Windows、Node.js 24.15.0、Vite 8.3.8。通过 `npm run typecheck`、Vite 配置类型检查、按 LF / CRLF 分组的 Biome 检查（147 个文件）和 `npm run build`。以 `PLAYWRIGHT_CHANNEL=chrome` 运行[全量隔离脚本](../frontend/scripts/isolated_playwright.py)，**106 通过、0 失败、0 跳过**，含登录准备。较上轮新增 [6 项审计测试](../frontend/tests/audit-logs.spec.ts)，覆盖 101 条跨页记录与 CSV 逐行对账、草稿与重置、空集、详情、运营拦截、错误重试、非法附件、降权、复核失败和切号取消下载。
+
+#### 静态资源双路径复验
+
+[构建脚本](../frontend/package.json)原已使用 `vite build`。[Vite](../frontend/vite.config.ts)限定 `backend/app/frontend/`，仅生产构建固定同源 API。空目录副本、已有旧包及重复构建的最终 78 个文件逐个同名同摘要，过期 `frontend/dist` 的 75 个文件未变。实测错误的 `--outDir dist` 在清空或写入前被拒绝。移除失效的 `/vite.svg`，缺入口或任一入口引用共 11 种情况均被生产校验拒绝。
+
+| 路径 | 构建与常规刷新 | 最终 SHA-256 前 12 位，依次为 HTML、入口 JS、审计分块和文件清单 |
+| --- | --- | --- |
+| 本机 FastAPI | `frontend/` 下 `npm run build`，`index-GS7isRul.js` → `index-Byk101Yn.js`，审计分块 `audit-logs-fm0aiglO.js` | `ee44236b3c76`、`3d4031643f49`、`cc40a7f832d4`、`5ad151d9c74b` |
+| Docker FastAPI | `docker build --no-cache -f backend/Dockerfile .`，执行 `bun install --frozen-lockfile` 与 `bun run build`。改动文案后再次构建并替换隔离 API 与 worker，`index-CsVMfwcw.js` → `index-BFsklsDM.js`，审计分块 `audit-logs-D6rtG-94.js` | `fe6d2bb848e8`、`4aae0f13e73e`、`73d3b66bb98c`、`5cbd542f311f` |
+
+宿主 8000 已占用，直连隔离 FastAPI 使用回环端口 52051，Docker 使用 52956 映射容器 8000。每端 78/78 个 HTTP 文件与各自构建的摘要、类型相符，入口 `no-cache`，66 个 JS 和 1 个 CSS 长缓存。两端各完成双角色对 `/`、`/support`、`/support/documents`、`/audit-logs` 的 16 次直访及刷新，核对同源请求、详情、下载、390px 窄屏、健康检查、OpenAPI 和临时 WebP。两端同站点普通刷新均显示新文案和新分块，无旧引用或资源 404。本机截图与完整清单位于 `frontend/test-results/p1/`（忽略目录，未纳入版本库）。
+
+**Watch 适用范围。** Compose 5.8.1 隔离副本按现有同步规则连续两轮同步普通文件，镜像内静态文件均未被覆盖。去掉 [`.dockerignore`](../.dockerignore) 中的 `backend/app/frontend` 后可复现覆盖。单独加 `app/frontend/` 到 Watch 的 `ignore` 也能阻止覆盖。当前依赖前者，方案中的 [Compose 显式排除项](../compose.override.yml)超出本次修改范围，未写入。更换 Compose 版本或调整忽略规则后需复验。
+
 ### 收官基线
 
 - 现有交接记录将 2026-12-21 模块 8、9 第五轮独立验收对应到 `c6e0168`，结论通过，遗留 **0 个 P0、1 个 P1**。上一轮后端 pytest 619/619、Chromium Playwright 100/100。上文 425 项等数字保留各阶段原始记录。断网 CI、真实影刀及真实模型联调仍待验证。
@@ -573,7 +594,7 @@ Invoke-RestMethod 'http://localhost:8000/api/v1/utils/health-check/'
 
 - [x] **角色 1 · 设计。** 核对三份文档、表数、事务、权限、构建链和已有验收记录。约定事件字典、读接口、页面、P1 关闭条件、README 与演示分镜。
 - [x] **角色 2 · 后端。** 已完成[迁移、统一写入、两项只读接口与后端托管校验](#模块-10-后端实测)。P1 整站验收仍需前端和独立验收配合。
-- [ ] **前端。** 按 OpenAPI 重建客户端与路由树，实现[审计日志页面](api.md#审计日志页面)，落实 Vite 构建路径校验和下载错误处理，完成双角色联调与两种构建验收。
+- [x] **角色 3 · 前端。** 已重建客户端与路由树，实现[审计日志页面](api.md#审计日志页面)、Vite 构建路径校验和下载错误处理。双角色联调、全量回归及两种构建验收见[模块 10 前端实测](#模块-10-前端实测)。
 - [ ] **材料与独立验收。** 复验后补齐 `README.md`、`docs/architecture.png`、`docs/demo-script.md`。从新环境照文档启动，检查相对链接、图片、模拟标识、脱敏截图，按秒表走完演示。把新结果、提交、限制及 P1 证据回填到本清单。
 
 | 待验收项 | 通过条件 |

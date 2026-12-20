@@ -4,6 +4,7 @@ import {
   Briefcase,
   ChartNoAxesCombined,
   ClipboardCheck,
+  FileClock,
   Headset,
   Home,
   Package,
@@ -46,7 +47,11 @@ export function AppSidebar() {
 
   const items =
     currentUser?.role === "admin"
-      ? [...baseItems, { icon: Users, title: "Admin", path: "/admin" }]
+      ? [
+          ...baseItems,
+          { icon: FileClock, title: "审计日志", path: "/audit-logs" },
+          { icon: Users, title: "Admin", path: "/admin" },
+        ]
       : baseItems
 
   return (

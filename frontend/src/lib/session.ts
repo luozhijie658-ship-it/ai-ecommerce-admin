@@ -14,7 +14,8 @@ export const currentUserQuery = queryOptions({
   queryFn: async ({ signal, client, queryKey }) => {
     const { data: user } = await UsersService.readUserMe({ signal })
     const previous = client.getQueryData<UserPublic>(queryKey)
-    if (previous && previous.role !== user.role) {
+    if (previous && (previous.role !== user.role || previous.id !== user.id)) {
+      client.removeQueries({ queryKey: ["audit-logs"] })
       client.removeQueries({ queryKey: ["users"] })
       client.resetQueries({ queryKey: ["items"] })
     }

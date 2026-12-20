@@ -127,6 +127,79 @@ export type Attempt = {
 };
 
 /**
+ * AuditLogError
+ */
+export type AuditLogError = {
+    /**
+     * Detail
+     */
+    detail: string;
+};
+
+/**
+ * AuditLogPublic
+ */
+export type AuditLogPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Actor Id
+     */
+    actor_id: string | null;
+    /**
+     * Actor Email
+     */
+    actor_email: string | null;
+    actor_role: UserRole | null;
+    /**
+     * Action
+     */
+    action: 'audit_log.export' | 'auth.access_denied' | 'auth.login_failure' | 'auth.login_success' | 'auth.recovery_request' | 'auth.reset_failure' | 'auth.rpa_denied' | 'comparison_run.enqueue' | 'comparison_run.finish' | 'comparison_target.create' | 'comparison_target.update' | 'inventory.adjust' | 'inventory.inbound' | 'inventory.order_debit' | 'inventory.order_return' | 'inventory.threshold_change' | 'inventory_alert.acknowledge' | 'item.create' | 'item.delete' | 'item.update' | 'kb_document.delete' | 'kb_document.update' | 'kb_document.upload' | 'listing_task.enqueue' | 'listing_task.finish' | 'listing_task.retry' | 'order.cancel' | 'order.create' | 'order.status_change' | 'product.approve' | 'product.create' | 'product.delete' | 'product.delist' | 'product.import' | 'product.list' | 'product.reject' | 'product.submit_review' | 'product.update' | 'product_image.generate' | 'rpa_task.dispatch' | 'rpa_task.enqueue' | 'rpa_task.finish' | 'rpa_task.retry' | 'rpa_task.start' | 'rpa_token.create' | 'rpa_token.revoke' | 'rpa_token.rotate' | 'selection_run.enqueue' | 'selection_run.finish' | 'selection_task.create' | 'selection_task.update' | 'support_session.ask' | 'support_session.create' | 'user.active_change' | 'user.create' | 'user.delete' | 'user.password_change' | 'user.password_reset' | 'user.recovery_preview' | 'user.role_change' | 'user.update';
+    /**
+     * Resource Type
+     */
+    resource_type: 'audit_log' | 'auth' | 'comparison_run' | 'comparison_target' | 'inventory' | 'inventory_alert' | 'item' | 'kb_document' | 'listing_task' | 'order' | 'product' | 'product_image' | 'rpa_task' | 'rpa_token' | 'selection_run' | 'selection_task' | 'support_session' | 'user';
+    /**
+     * Resource Id
+     */
+    resource_id: string | null;
+    /**
+     * Summary
+     */
+    summary: string;
+    /**
+     * Detail Json
+     */
+    detail_json: {
+        [key: string]: unknown;
+    };
+    /**
+     * Ip Address
+     */
+    ip_address: string | string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * AuditLogsPublic
+ */
+export type AuditLogsPublic = {
+    /**
+     * Data
+     */
+    data: Array<AuditLogPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
  * Body_login-login_access_token
  */
 export type Body_login_login_access_token = {
@@ -6002,6 +6075,154 @@ export type dashboardReadOrderTrendResponses = {
 };
 
 export type dashboardReadOrderTrendResponse = dashboardReadOrderTrendResponses[keyof dashboardReadOrderTrendResponses];
+
+export type auditLogsReadAuditLogsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Action
+         */
+        action?: 'audit_log.export' | 'auth.access_denied' | 'auth.login_failure' | 'auth.login_success' | 'auth.recovery_request' | 'auth.reset_failure' | 'auth.rpa_denied' | 'comparison_run.enqueue' | 'comparison_run.finish' | 'comparison_target.create' | 'comparison_target.update' | 'inventory.adjust' | 'inventory.inbound' | 'inventory.order_debit' | 'inventory.order_return' | 'inventory.threshold_change' | 'inventory_alert.acknowledge' | 'item.create' | 'item.delete' | 'item.update' | 'kb_document.delete' | 'kb_document.update' | 'kb_document.upload' | 'listing_task.enqueue' | 'listing_task.finish' | 'listing_task.retry' | 'order.cancel' | 'order.create' | 'order.status_change' | 'product.approve' | 'product.create' | 'product.delete' | 'product.delist' | 'product.import' | 'product.list' | 'product.reject' | 'product.submit_review' | 'product.update' | 'product_image.generate' | 'rpa_task.dispatch' | 'rpa_task.enqueue' | 'rpa_task.finish' | 'rpa_task.retry' | 'rpa_task.start' | 'rpa_token.create' | 'rpa_token.revoke' | 'rpa_token.rotate' | 'selection_run.enqueue' | 'selection_run.finish' | 'selection_task.create' | 'selection_task.update' | 'support_session.ask' | 'support_session.create' | 'user.active_change' | 'user.create' | 'user.delete' | 'user.password_change' | 'user.password_reset' | 'user.recovery_preview' | 'user.role_change' | 'user.update' | null;
+        /**
+         * Resource Type
+         */
+        resource_type?: 'audit_log' | 'auth' | 'comparison_run' | 'comparison_target' | 'inventory' | 'inventory_alert' | 'item' | 'kb_document' | 'listing_task' | 'order' | 'product' | 'product_image' | 'rpa_task' | 'rpa_token' | 'selection_run' | 'selection_task' | 'support_session' | 'user' | null;
+        /**
+         * Actor Email
+         */
+        actor_email?: string | null;
+        /**
+         * Start Date
+         */
+        start_date?: string | null;
+        /**
+         * End Date
+         */
+        end_date?: string | null;
+        /**
+         * Keyword
+         */
+        keyword?: string | null;
+    };
+    url: '/api/v1/audit-logs';
+};
+
+export type auditLogsReadAuditLogsErrors = {
+    /**
+     * Bad Request
+     */
+    400: AuditLogError;
+    /**
+     * Unauthorized
+     */
+    401: AuditLogError;
+    /**
+     * Forbidden
+     */
+    403: AuditLogError;
+    /**
+     * Not Found
+     */
+    404: AuditLogError;
+    /**
+     * Unprocessable Content
+     */
+    422: AuditLogError;
+    /**
+     * Service Unavailable
+     */
+    503: AuditLogError;
+};
+
+export type auditLogsReadAuditLogsError = auditLogsReadAuditLogsErrors[keyof auditLogsReadAuditLogsErrors];
+
+export type auditLogsReadAuditLogsResponses = {
+    /**
+     * Successful Response
+     */
+    200: AuditLogsPublic;
+};
+
+export type auditLogsReadAuditLogsResponse = auditLogsReadAuditLogsResponses[keyof auditLogsReadAuditLogsResponses];
+
+export type auditLogsExportAuditLogsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Action
+         */
+        action?: 'audit_log.export' | 'auth.access_denied' | 'auth.login_failure' | 'auth.login_success' | 'auth.recovery_request' | 'auth.reset_failure' | 'auth.rpa_denied' | 'comparison_run.enqueue' | 'comparison_run.finish' | 'comparison_target.create' | 'comparison_target.update' | 'inventory.adjust' | 'inventory.inbound' | 'inventory.order_debit' | 'inventory.order_return' | 'inventory.threshold_change' | 'inventory_alert.acknowledge' | 'item.create' | 'item.delete' | 'item.update' | 'kb_document.delete' | 'kb_document.update' | 'kb_document.upload' | 'listing_task.enqueue' | 'listing_task.finish' | 'listing_task.retry' | 'order.cancel' | 'order.create' | 'order.status_change' | 'product.approve' | 'product.create' | 'product.delete' | 'product.delist' | 'product.import' | 'product.list' | 'product.reject' | 'product.submit_review' | 'product.update' | 'product_image.generate' | 'rpa_task.dispatch' | 'rpa_task.enqueue' | 'rpa_task.finish' | 'rpa_task.retry' | 'rpa_task.start' | 'rpa_token.create' | 'rpa_token.revoke' | 'rpa_token.rotate' | 'selection_run.enqueue' | 'selection_run.finish' | 'selection_task.create' | 'selection_task.update' | 'support_session.ask' | 'support_session.create' | 'user.active_change' | 'user.create' | 'user.delete' | 'user.password_change' | 'user.password_reset' | 'user.recovery_preview' | 'user.role_change' | 'user.update' | null;
+        /**
+         * Resource Type
+         */
+        resource_type?: 'audit_log' | 'auth' | 'comparison_run' | 'comparison_target' | 'inventory' | 'inventory_alert' | 'item' | 'kb_document' | 'listing_task' | 'order' | 'product' | 'product_image' | 'rpa_task' | 'rpa_token' | 'selection_run' | 'selection_task' | 'support_session' | 'user' | null;
+        /**
+         * Actor Email
+         */
+        actor_email?: string | null;
+        /**
+         * Start Date
+         */
+        start_date?: string | null;
+        /**
+         * End Date
+         */
+        end_date?: string | null;
+        /**
+         * Keyword
+         */
+        keyword?: string | null;
+    };
+    url: '/api/v1/audit-logs/export';
+};
+
+export type auditLogsExportAuditLogsErrors = {
+    /**
+     * Bad Request
+     */
+    400: AuditLogError;
+    /**
+     * Unauthorized
+     */
+    401: AuditLogError;
+    /**
+     * Forbidden
+     */
+    403: AuditLogError;
+    /**
+     * Not Found
+     */
+    404: AuditLogError;
+    /**
+     * Unprocessable Content
+     */
+    422: AuditLogError;
+    /**
+     * Service Unavailable
+     */
+    503: AuditLogError;
+};
+
+export type auditLogsExportAuditLogsError = auditLogsExportAuditLogsErrors[keyof auditLogsExportAuditLogsErrors];
+
+export type auditLogsExportAuditLogsResponses = {
+    /**
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type auditLogsExportAuditLogsResponse = auditLogsExportAuditLogsResponses[keyof auditLogsExportAuditLogsResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;
