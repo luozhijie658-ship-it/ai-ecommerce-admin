@@ -114,8 +114,12 @@ def test_mock_workers_skip_locked_and_claim_only_once(
 
 
 def test_yingdao_parallel_pull_and_expired_dispatch(
-    client: TestClient, db: Session, superuser_token_headers: Headers
+    client: TestClient,
+    db: Session,
+    superuser_token_headers: Headers,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "RPA_CLIENT_URL", "https://yingdao.example.invalid")
     admin = superuser_token_headers
     clients = [issue(client, admin) for _ in range(2)]
     ids = {
@@ -262,6 +266,45 @@ def test_mock_delay_and_writeback_rollback_never_publish_raw_error(
     assert retry(client, headers, task).status_code == 202
     assert rpa_worker.run_once(bind) == 1
     assert state(db, key).status == "succeeded"
+
+
+def test_manual_yingdao_missing_config_fails_alongside_mock_and_can_retry(
+    client: TestClient,
+    db: Session,
+    superuser_token_headers: Headers,
+    normal_user_token_headers: Headers,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin, operator = superuser_token_headers, normal_user_token_headers
+    bind = db.get_bind()
+    task = enqueue(client, operator, {**report(), "provider": "yingdao"})
+    mock = enqueue(client, operator, report())
+    assert rpa_worker.run_once(bind) == 2
+    assert state(db, UUID(mock)).status == "succeeded"
+    failed = state(db, UUID(task))
+    assert failed.provider == "yingdao" and failed.status == "failed"
+    assert failed.error_code == "RPA_CONFIG_MISSING"
+    assert failed.error_detail == "影刀客户端地址或签名令牌未配置"
+    assert failed.lease_until is failed.result is failed.export_file_path is None
+    first = details(client, operator, task)["current_attempt"]
+    assert first["executor_id"] is None
+
+    monkeypatch.setattr(settings, "RPA_CLIENT_URL", "https://yingdao.example.invalid")
+    issued = issue(client, admin)
+    try:
+        assert retry(client, operator, task).status_code == 202
+        assert rpa_worker.run_once(bind) == 0
+        (job,) = pull(client, issued["token"]).json()["data"]
+        assert job["task_id"] == task and job["attempt_no"] == 2
+        running = receipt("running", 2, executor_id=EXECUTOR)
+        assert callback(client, issued["token"], task, running).status_code == 200
+        done = receipt("succeeded", 2, export_file_path="rpa/export.csv")
+        assert callback(client, issued["token"], task, done).status_code == 200
+        assert state(db, UUID(task)).status == "succeeded"
+        logs = client.get(f"{TASKS}/{task}/logs", headers=operator).json()
+        assert logs["count"] == 2 and logs["data"][1] == first
+    finally:
+        client.delete(f"{TOKENS}/{issued['token_id']}", headers=admin)
 
 
 @pytest.mark.parametrize("client_url", ["", "https://yingdao.example.invalid"])

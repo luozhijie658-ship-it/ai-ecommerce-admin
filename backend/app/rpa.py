@@ -415,11 +415,7 @@ def claim(
     device_id: str | None = None,
     clock: Clock = get_datetime_utc,
 ) -> list[Dispatch]:
-    if (
-        provider == "yingdao"
-        and settings.RPA_EXECUTOR == "yingdao"
-        and not _yingdao_ready(session, clock())
-    ):
+    if provider == "yingdao" and not _yingdao_ready(session, clock()):
         raise HTTPException(409, ERRORS["RPA_CONFIG_MISSING"])
     result = []
     for task, log in _queued(session, provider, limit):
@@ -480,7 +476,8 @@ def recover(session: Session, now: datetime) -> int:
             task.started_at = log.started_at = task.dispatched_at
         _finish(task, log, now, error="RPA_LEASE_TIMEOUT")
 
-    if settings.RPA_EXECUTOR == "yingdao" and not _yingdao_ready(session, now):
+    # An explicit Yingdao task can be queued even when the default is mock.
+    if not _yingdao_ready(session, now):
         for task, log in _queued(session, "yingdao", 1):
             # Record a failed dispatch check. No external or mock call was made.
             checked_at = max(now, task.queued_at or task.created_at)

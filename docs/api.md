@@ -1,6 +1,6 @@
 # 接口、菜单与权限
 
-模块 0～5 已在隔离环境验收，模块 6、7 为待实施契约。商品操作切换前后的差异见[商品状态流转](#商品状态流转)。字段与约束见 [数据模型](schema.md)，验证步骤见 [进度清单](progress.md)。业务接口统一使用 `settings.API_V1_STR`，默认前缀为 `/api/v1`，下表省略此前缀。
+模块 0～5 已在隔离环境验收，模块 6、7 已实现。商品操作切换前后的差异见[商品状态流转](#商品状态流转)。字段与约束见 [数据模型](schema.md)，验证步骤见 [进度清单](progress.md)。业务接口统一使用 `settings.API_V1_STR`，默认前缀为 `/api/v1`，下表省略此前缀。
 
 ## 模板现状
 
@@ -57,9 +57,9 @@
 | 商品库 `/products`（模块 1 新增） | 查看、录入、编辑、审核、上下架、删除 | 查看、录入、编辑、上下架，隐藏审核和删除 |
 | 人工审核 `/reviews`（模块 4） | 查看队列、预警与历史，决定通过或驳回 | 查看队列、预警与历史，从商品库修改并重提，隐藏决策按钮 |
 | 自动上架 `/listing`（模块 5） | 查看任务和日志、发起上架、重试 | 查看任务和日志、发起上架、重试 |
-| RPA 自动化 `/rpa`（模块 6 计划） | 创建、查看、重试任务，下载报表，管理 RPA Token | 创建、查看、重试任务，下载报表；不能管理 Token |
-| 库存 `/inventory`（模块 7 计划） | 查看库存、流水和告警，入库、盘点、设置阈值、确认告警 | 查看库存、流水和告警，入库、盘点、确认告警；不能设置阈值 |
-| 订单 `/orders`（模块 7 计划） | 创建、查看、推进、取消订单 | 创建、查看、推进、取消订单 |
+| RPA 自动化 `/rpa`（模块 6） | 创建、查看、重试任务，下载报表，管理 RPA Token | 创建、查看、重试任务，下载报表；不能管理 Token |
+| 库存 `/inventory`（模块 7） | 查看库存、流水和告警，入库、盘点、设置阈值、确认告警 | 查看库存、流水和告警，入库、盘点、确认告警；不能设置阈值 |
+| 订单 `/orders`（模块 7） | 创建、查看、推进、取消订单 | 创建、查看、推进、取消订单 |
 | User Settings `/settings` | 个人资料、改密，隐藏自删 | 个人资料、改密、自删 |
 | 退出、外观设置 | 可用 | 可用 |
 | 注册 `/signup` | 无入口、无表单 | 无入口、无表单 |
@@ -735,7 +735,8 @@ RPA 管理接口仍使用用户 Bearer JWT，并按下表检查 `admin` 或 `ope
 
 | 方法与路径 | 输入与成功响应 | admin | operator |
 | --- | --- | --- | --- |
-| `POST /rpa/tokens` | Token 作用域和过期时间 → 201，仅返回一次明文 Token | 创建、轮换、查看元数据 | 禁止 |
+| `GET /rpa/tokens` | 按 `skip`、`limit` 分页 → 200，`{data,count}`，仅含 Token 元数据，不返回明文或哈希 | 查看 | 禁止 |
+| `POST /rpa/tokens` | 可选 `scopes`、`expires_at`、`rotate_token_id` → 201，返回元数据和仅展示一次的明文 `token` | 创建、轮换 | 禁止 |
 | `DELETE /rpa/tokens/{token_id}` | 撤销 Token → 204 | 允许 | 禁止 |
 | `POST /rpa/tasks` | `listing_form` 或 `report_export` 载荷 → 202，任务摘要 | 允许 | 允许 |
 | `GET /rpa/tasks` | 按场景、provider、status、时间分页 → `{data,count}` | 查看 | 查看 |
@@ -745,6 +746,10 @@ RPA 管理接口仍使用用户 Bearer JWT，并按下表检查 `admin` 或 `ope
 | `GET /rpa/tasks/{task_id}/download` | 成功报表的文件流，`Content-Disposition` 由服务端生成 | 下载 | 下载 |
 | `POST /rpa/client/tasks/pull` | RPA Token、签名、`limit`、`executor_id` → 200，已派发任务 | 不适用，需 RPA Token | 不适用，需 RPA Token |
 | `POST /rpa/client/tasks/{task_id}/callback` | RPA Token、签名、回执 → 200，当前任务摘要 | 不适用，需 RPA Token | 不适用，需 RPA Token |
+
+`GET /rpa/tokens` 按创建时间倒序返回元数据，每项包含 `token_id`、`scopes`、`active`、`expires_at`、`created_by`、`created_at` 和 `last_used_at`。
+
+创建 Token 时，`scopes` 可选 `pull`、`callback` 或两者，默认授予两者。`expires_at` 须为带时区的未来时间，省略或传 `null` 表示不过期。轮换时将旧 Token 的 `token_id` 传给 `rotate_token_id`，签发新 Token 的同时撤销旧 Token。省略 `scopes` 或 `expires_at` 时分别沿用旧值，显式传 `"expires_at": null` 可取消过期时间。旧 Token 已过期时，省略 `expires_at` 返回 422。
 
 列表与详情中的 `error_detail` 只返回脱敏原因。下载接口只接受任务 ID，服务端从 `export_file_path` 拼接并规范化 `RPA_EXPORT_ROOT` 下的路径，不接受文件路径、URL 或文件名参数。匿名访问管理接口返回 401，角色不足返回 403，状态或尝试冲突返回 409，非法载荷返回 422。
 
@@ -824,7 +829,7 @@ Content-Type: application/json
 
 返回 `202` 和 `{"task_id":"...","attempt_no":2,"status":"queued"}`。只能重试当前失败序号，已达到首轮加 `max_retries` 的尝试总数、任务仍在运行、已经成功或有活动租约时返回 409。重试沿用原场景、provider 和冻结载荷，新增执行日志，不修改历史日志。
 
-`RPA_EXECUTOR=mock` 时，模拟执行器无需联网或真实影刀，使用固定的 CSV/XLSX 样本和固定 listing 回执。测试可以按任务注入失败、延迟、回调重放和租约超时。切换到 `yingdao` 后若缺少客户端配置，任务明确失败并保留原因，不自动降级为 mock。
+`RPA_EXECUTOR=mock` 时，模拟执行器无需联网或真实影刀，使用固定的 CSV/XLSX 样本和固定 listing 回执。测试可以按任务注入失败、延迟、回调重放和租约超时。无论手选 `yingdao` 还是跟随服务端默认使用影刀，都需要有效的 `RPA_CLIENT_URL` 和覆盖 `pull`、`callback` 两个作用域的有效 Token（可分别签发）。配置不完整时，Worker 将排队中的影刀任务标记为 `failed`，任务和执行日志保留 `RPA_CONFIG_MISSING` 及原因，不自动降级为 mock。补齐配置后可按原规则重试。
 
 ## 模块 7 · 订单与库存管理
 

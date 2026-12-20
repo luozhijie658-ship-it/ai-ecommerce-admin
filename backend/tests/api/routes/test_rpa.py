@@ -41,6 +41,7 @@ PULL_BODY = json.dumps({"limit": 10, "executor_id": EXECUTOR}).encode()
 def export_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(settings, "RPA_EXPORT_ROOT", tmp_path / "exports")
     monkeypatch.setattr(settings, "RPA_EXECUTOR", "mock")
+    monkeypatch.setattr(settings, "RPA_CLIENT_URL", "https://yingdao.example.invalid")
 
 
 def issue(client: TestClient, headers: Headers, **options: Any) -> Body:
@@ -246,6 +247,25 @@ def test_token_hash_rotation_revocation_and_expiry(
     assert pull(client, expiring["token"]).status_code == 401
 
 
+def test_manual_yingdao_pull_cannot_bypass_missing_callback_scope(
+    client: TestClient, db: Session, superuser_token_headers: Headers
+) -> None:
+    admin = superuser_token_headers
+    issued = issue(client, admin, scopes=["pull"])
+    try:
+        task = enqueue(client, admin, {**report(), "provider": "yingdao"})
+        rejected = pull(client, issued["token"])
+        assert rejected.status_code == 409
+        assert rpa_worker.run_once(db.get_bind()) == 1
+        failed = details(client, admin, task)
+        assert failed["status"] == "failed"
+        assert failed["error_code"] == "RPA_CONFIG_MISSING"
+        assert failed["error_detail"] == rejected.json()["detail"]
+        assert failed["current_attempt"]["executor_id"] is None
+    finally:
+        client.delete(f"{TOKENS}/{issued['token_id']}", headers=admin)
+
+
 def test_check_scopes_before_claim_or_callback(
     client: TestClient,
     db: Session,
@@ -253,7 +273,6 @@ def test_check_scopes_before_claim_or_callback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "RPA_EXECUTOR", "yingdao")
-    monkeypatch.setattr(settings, "RPA_CLIENT_URL", "https://yingdao.example.invalid")
     admin = superuser_token_headers
     pull_only = issue(client, admin, scopes=["pull"])
     callback_only = issue(client, admin, scopes=["callback"])

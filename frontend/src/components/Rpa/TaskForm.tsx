@@ -205,6 +205,11 @@ export function TaskForm({ onSubmitted }: { onSubmitted: () => void }) {
         </fieldset>
       </form>
 
+      {provider === "yingdao" && (
+        <p role="status" className="text-amber-700 dark:text-amber-400">
+          请确认已配置影刀客户端地址和有效的签名令牌。配置不完整时任务会失败，不会自动切换为模拟执行。
+        </p>
+      )}
       <p className="text-muted-foreground">
         {listing
           ? "请选择 1 至 100 件已通过审核的商品。任务按提交时的商品版本填表，模拟执行不会发布到真实平台。"

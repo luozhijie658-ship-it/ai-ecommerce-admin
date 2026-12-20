@@ -16,7 +16,7 @@ async function choose(page: Page, label: string, value: string) {
   await page.getByRole("option", { name: value, exact: true }).click()
 }
 
-async function submitTask(page: Page) {
+async function submitTask(page: Page, provider: Summary["provider"] = "mock") {
   const posted = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/rpa/tasks"),
   )
@@ -29,7 +29,7 @@ async function submitTask(page: Page) {
   const task: Summary = await response.json()
   expect(task).toMatchObject({
     status: "queued",
-    provider: "mock",
+    provider,
     attempt_no: 1,
   })
   return { task, body: response.request().postDataJSON() }
@@ -116,6 +116,34 @@ test("Operator submits an approved product, retries the failed RPA form and read
   await expect(attempts.first()).toContainText("第 2 次执行")
   await expect(attempts.first()).toContainText("成功")
   await expect(attempts.last()).toContainText("RPA_FORM_VALIDATION_FAILED")
+})
+
+test("Explicit Yingdao without configuration shows a warning and a retryable failure", async ({
+  operator,
+}) => {
+  test.skip(
+    process.env.PLAYWRIGHT_ISOLATED_DB !== "1",
+    "Requires an isolated mock worker without a Yingdao client",
+  )
+  await operator.goto("/rpa")
+  await operator.getByRole("tab", { name: "创建任务" }).click()
+  await choose(operator, "任务类型", "报表导出")
+  const warning = operator.getByText(/请确认已配置影刀客户端地址/)
+  await expect(warning).toBeHidden()
+  await choose(operator, "执行方式", "影刀")
+  await expect(warning).toBeVisible()
+  await expect(warning).toContainText("不会自动切换为模拟执行")
+  const { task, body } = await submitTask(operator, "yingdao")
+  expect(body.provider).toBe("yingdao")
+  const row = taskRow(operator, task.id)
+  await expect(row).toContainText("RPA_CONFIG_MISSING", { timeout: 15_000 })
+  await expect(row).toContainText("影刀客户端地址或签名令牌未配置")
+  await expect(button(row, "重试")).toBeEnabled()
+  await expect(button(row, "下载报表")).toHaveCount(0)
+  await button(row, "执行日志").click()
+  const attempt = operator.getByRole("dialog").getByRole("listitem")
+  await expect(attempt).toContainText("失败")
+  await expect(attempt).toContainText("RPA_CONFIG_MISSING")
 })
 
 test("Admin and operator download authenticated sales reports in CSV and Excel", async ({

@@ -12,6 +12,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlmodel import Session
 
 from app import rpa
+from app.core.config import settings
 from app.models import RpaToken, User
 from tests.test_automation_migrations import _check_updates, _reject, _seed_comparison
 from tests.test_review_listing_migrations import LISTING, PRODUCT_STATE, PRODUCTS
@@ -93,7 +94,10 @@ def test_backfill_and_round_trip(migration_engine: Engine, populated: bool) -> N
             assert set(inspect(migration_engine).get_table_names()) == baseline
 
 
-def test_rpa_guards_and_immutable_attempt(migration_engine: Engine) -> None:
+def test_rpa_guards_and_immutable_attempt(
+    migration_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "RPA_CLIENT_URL", "https://yingdao.example.invalid")
     config = Config("alembic.ini")
     command.upgrade(config, RPA)
     with Session(migration_engine) as session, session.begin():
@@ -118,7 +122,6 @@ def test_rpa_guards_and_immutable_attempt(migration_engine: Engine) -> None:
         command.downgrade(config, LISTING)
     with migration_engine.begin() as conn:
         _check_updates(conn, "rpa_tokens", scopes="""scopes='["admin"]'""")
-        conn.exec_driver_sql("UPDATE rpa_tokens SET active=false")
         _check_updates(
             conn,
             "rpa_tasks",
@@ -175,6 +178,8 @@ def test_rpa_guards_and_immutable_attempt(migration_engine: Engine) -> None:
                 }
             )
             rpa.callback(session, task_id, receipt, provider="yingdao")
+    with migration_engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE rpa_tokens SET active=false")
     command.downgrade(config, LISTING)
 
 
