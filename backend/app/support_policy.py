@@ -61,9 +61,13 @@ _EVENTS = frozenset(
     {"发货", "签收", "退款", "到账", "配送", "退货", "换货", "维修", "开票"}
 )
 _EVENT = "(?:" + "|".join(sorted(_EVENTS)) + ")"
+_START = re.compile(
+    rf"(?P<event>{_EVENT})(?:完成|成功|完毕)?"
+    r"(?:[以之]?后|之?(?:日期|时间|日|时)?(?:算起|起|开始))"
+)
 _COMPLETION = re.compile(
     r"^(?:以?内|之内|后|左右|前)?(?:将|即可|会|可以|可|应|须|安排|完成|进行|办理|予以|预计|正常)*"
-    rf"(?P<event>{_EVENT}|查询|查看|查物流|更新|送达|寄达|揽收)(?!后|之日起|完成后|成功后)"
+    rf"(?P<event>{_EVENT}|查询|查看|查物流|更新|送达|寄达|揽收)"
 )
 _ASSIGNMENT = re.compile(
     rf"(?P<event>{_EVENT})(?:的)?(?:时间|时效|期限|周期|用时|需要|需|将在|不超过|为)"
@@ -82,8 +86,19 @@ def _deadline_for(clause: str, duration: re.Match[str]) -> str | None:
     before = "".join(clause[: duration.start()].split())
     after = "".join(clause[duration.end() :].split())
     match = _COMPLETION.match(after)
+    if match and match["event"] in _EVENTS:
+        # A deadline needs a predicate, not the prefix of an event noun
+        # (records, notifications, statistics, etc.).
+        tail = after[match.end() :]
+        if not re.match(r"^(?:完毕|完成|成功)?(?:并|且|[。！；;]|$)", tail):
+            match = None
     if not match and re.fullmatch(r"(?:以内|之内|内|左右|之内完成)?", after):
         match = _ASSIGNMENT.search(before)
+    starts = {m["event"] for m in _START.finditer(before)}
+    if starts and (not match or match["event"] in starts):
+        # An event used as the origin cannot simultaneously be the target.
+        # Another event (e.g. delivery after dispatch) can still have a deadline.
+        return "other"
     return match["event"] if match else None
 
 
@@ -98,11 +113,29 @@ _FREE = re.compile(
 _PAID = re.compile(
     r"另计|另收|另付|收费|付费|自理|自付|收取|(?:收|承担|支付)运费|需付|到付"
 )
+FREIGHT_PAYER = re.compile(
+    r"(?:(?P<buyer>买家|买方|购买方|购买者|收件人|收货人|收方|顾客|客户|用户|消费者)|"
+    r"(?P<seller>卖家|卖方|商家|商户|店铺|本店|发件人|寄件人|发货方|平台))"
+    r"(?:(?:在)?(?:到货|签收|收货)(?:时|后))?(?:来|应当|应|须|需要|需)?"
+    r"(?P<negative>不必|不用|无需|不)?(?:自行|自己|另行|额外|全额|负责)?"
+    r"(?:承担|负担|支付|付费|付款|自理|自付|自负|出资|付|负责|结算)"
+)
 _FEE_AMOUNT = re.compile(rf"({_NUMBER})\s*(?:元|块钱?)")
+_ASSIGNED_CHARGE = re.compile(
+    rf"{FREIGHT_PAYER.pattern}(?P<amount>{_FEE_AMOUNT.pattern})?"
+)
 _QUALIFIER = re.compile(
     rf"(?P<op>未满|不满|不足|低于|少于|满|达到)\s*(?P<limit>{_DIGITS.pattern})\s*元"
 )
 type _Bound = tuple[Decimal, bool] | None
+
+
+def _recipient_charge(payer: re.Match[str]) -> str:
+    """Convert an explicit payer and any attached amount to the buyer's rate."""
+    buyer_pays = bool(payer["buyer"]) != bool(payer["negative"])
+    if not buyer_pays:
+        return "免运费"
+    return payer["amount"] or "收费"
 
 
 def _freight_consistency(clauses: list[str]) -> None:
@@ -111,6 +144,7 @@ def _freight_consistency(clauses: list[str]) -> None:
     rates: dict[_Bound, Decimal | str] = {}
     bound: _Bound = None
     for clause in clauses:
+        clause = "".join(clause.split())
         condition = _QUALIFIER.search(clause)
         if condition:
             bound = Decimal(condition["limit"]), condition["op"] in {"满", "达到"}
@@ -120,10 +154,13 @@ def _freight_consistency(clauses: list[str]) -> None:
         elif bound in rates:
             bound = None
 
+        values: list[Decimal | str] = []
+        # Rates are always from the recipient's perspective. Consume the
+        # subject with its verb before scanning impersonal charge phrases.
+        clause = _ASSIGNED_CHARGE.sub(_recipient_charge, clause)
         # Remove negated free expressions first, then consume free predicates
         # before checking for a charge (免收运费 contains 收运费).
         clause = re.sub(r"不免运费|不免费", "收费", clause)
-        values: list[Decimal | str] = []
         if _FREE.search(clause):
             values.append(Decimal(0))
             clause = _FREE.sub("", clause)
@@ -309,6 +346,7 @@ def policy_span(
         freight = "运费" in question.topics and bool(
             _FREE.search(paragraph)
             or _PAID.search(paragraph)
+            or FREIGHT_PAYER.search("".join(paragraph.split()))
             or _FEE_AMOUNT.search(paragraph)
         )
         if (

@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlmodel import Session
 
+from app.support_policy import FREIGHT_PAYER
 from app.support_schemas import ProductCitation
 
 # A request for a different price basis (e.g. a negotiated or discounted price)
@@ -47,9 +48,16 @@ _CURRENCY = re.compile(
     r"人民币|美元|欧元|港币|日元|(?:CNY|RMB|USD|EUR|HKD)\d|\d(?:CNY|RMB|USD|EUR|HKD)",
     re.I,
 )
-_UNIT = r"(?:[件台只套箱瓶包双支份盒册张]|个(?!工作日|月|小时))"
-_UNIT_FACT = re.compile(
-    rf"每{_UNIT}(?:约|仅|为)?{_NUMERAL}|{_NUMERAL}(?:元|圆|块钱?)?{_UNIT}"
+_UNIT = r"(?:[件台只套箱瓶双支份盒册张]|包(?!邮|装|括|含|裹)|个(?!工作日|月|小时))"
+# Count units must touch a quantity. Currency belongs to the amount parser,
+# not to a putative count whose unit happens to start the next word.
+_COUNT = re.compile(rf"{_NUMERAL}{_UNIT}")
+_QUOTE = re.compile(
+    rf"(?:(?:售|卖|只需|仅需|只要|仅要|低至|特惠|到手|实付)(?:支付|付款|付|为|出|约)?|"
+    rf"(?:每{_UNIT}|[本该这此]款)(?:约|仅|为|只|需|要|售|卖|支付|付|低至)*){_NUMERAL}"
+    r"(?!\d|毫升|厘米|毫米|千克|公斤|克|升|ml|cm|mm|kg|天|日|小时|分钟|个?工作日)|"
+    rf"{_NUMERAL}(?:含|不含|另加)?(?:包邮|免邮|运费|快递费|邮费)",
+    re.I,
 )
 _POLICY_FEES = frozenset(
     {
@@ -70,6 +78,7 @@ _FEE_NAME = "(?:" + "|".join(sorted(_POLICY_FEES)) + ")"
 # Only exempt the exact amount governed by a fee or a qualifying threshold.
 # A mention of postage elsewhere never licenses a separate price or quantity.
 _POLICY_AMOUNT = re.compile(
+    rf"(?:运费|邮费|快递费|配送费)由?{FREIGHT_PAYER.pattern}{_AMOUNT}|"
     rf"(?<!含){_FEE_NAME}(?:为|是|共|收取|需支付|每单|按|合计|:)?{_AMOUNT}|"
     rf"(?:收取|支付|另收|承担|加收){_AMOUNT}的?{_FEE_NAME}|"
     rf"(?:满|达到|超过|不足|低于|少于){_AMOUNT}"
@@ -85,6 +94,9 @@ def contains_product_claim(body: str, topics: frozenset[str] = frozenset()) -> b
     normalized = unicodedata.normalize("NFKC", body)
     if any(unicodedata.category(c) == "Sc" for c in normalized):
         return True
+    if "运费" in topics:
+        # Buyer roles in a shipping policy are not purchase verbs.
+        normalized = re.sub(r"购买方|购买者|买家|买方", "收件人", normalized)
     # Only letters and numbers carry meaning here. Even punctuation inside
     # a keyword or between a number and its unit must not defeat detection.
     compact = "".join(c for c in normalized if c.isalnum())
@@ -96,7 +108,7 @@ def contains_product_claim(body: str, topics: frozenset[str] = frozenset()) -> b
         return True
     if any(m.lastgroup != "public" or "架" in m[0] for m in _FIELD.finditer(compact)):
         return True
-    if _UNIT_FACT.search(compact):
+    if _COUNT.search(compact) or _QUOTE.search(compact):
         return True
     if not topics.isdisjoint(_POLICY_FEES):
         # Prove the fee relationship before stripping punctuation. Otherwise

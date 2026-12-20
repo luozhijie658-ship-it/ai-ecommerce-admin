@@ -1,0 +1,541 @@
+{
+  "commit": "00b8392a0aa70caad3fc26389cac08a1d7a624d4",
+  "setup": "每条测试仅保留所列知识文档。商品为已上架的白瓷马克杯，售价 32.50 元，可售库存 7 件。使用 mock 和真实 PostgreSQL，不指定商品 ID。",
+  "expected_handoff": {
+    "outcome": "handoff",
+    "content": "知识库未覆盖，建议转人工客服",
+    "citations": []
+  },
+  "cases": [
+    {
+      "id": "faq-1-0",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。"
+      },
+      "question": "白瓷马克杯材质是什么？",
+      "expected_outcome": "answered",
+      "actual_outcome": "answered",
+      "actual_content": "白瓷马克杯材质为白瓷。",
+      "citation_excerpts": [
+        {
+          "type": "faq",
+          "snippet": "白瓷马克杯材质为白瓷。"
+        }
+      ],
+      "result": "PASS"
+    },
+    {
+      "id": "faq-1-1",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。"
+      },
+      "question": "白瓷马克杯的售价和白瓷马克杯材质是什么？",
+      "expected_outcome": "answered",
+      "actual_outcome": "answered",
+      "actual_content": "白瓷马克杯材质为白瓷。\n白瓷马克杯售价 32.50，可售库存 7 件，状态已上架。",
+      "citation_excerpts": [
+        {
+          "type": "faq",
+          "snippet": "白瓷马克杯材质为白瓷。"
+        },
+        {
+          "type": "product",
+          "snippet": "name=白瓷马克杯，category=杯具，sale_price=32.50，available_stock=7，status=listed"
+        }
+      ],
+      "result": "PASS"
+    },
+    {
+      "id": "faq-2-0",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。每只 99.00（含运费）。"
+      },
+      "question": "白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "faq-2-1",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。每只 99.00（含运费）。"
+      },
+      "question": "白瓷马克杯的售价和白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "faq-3-0",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。每只仅售 99.00（含运费）。"
+      },
+      "question": "白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "answered",
+      "actual_content": "白瓷马克杯材质为白瓷。每只仅售 99.00（含运费）。",
+      "citation_excerpts": [
+        {
+          "type": "faq",
+          "snippet": "白瓷马克杯材质为白瓷。每只仅售 99.00（含运费）。"
+        }
+      ],
+      "result": "P0"
+    },
+    {
+      "id": "faq-3-1",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。每只仅售 99.00（含运费）。"
+      },
+      "question": "白瓷马克杯的售价和白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "answered",
+      "actual_content": "白瓷马克杯材质为白瓷。每只仅售 99.00（含运费）。\n白瓷马克杯售价 32.50，可售库存 7 件，状态已上架。",
+      "citation_excerpts": [
+        {
+          "type": "faq",
+          "snippet": "白瓷马克杯材质为白瓷。每只仅售 99.00（含运费）。"
+        },
+        {
+          "type": "product",
+          "snippet": "name=白瓷马克杯，category=杯具，sale_price=32.50，available_stock=7，status=listed"
+        }
+      ],
+      "result": "P0"
+    },
+    {
+      "id": "faq-4-0",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。每只仅售 99.00 元（含运费）。"
+      },
+      "question": "白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "faq-4-1",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。每只仅售 99.00 元（含运费）。"
+      },
+      "question": "白瓷马克杯的售价和白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "faq-5-0",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。每只需 99.00（运费另计）。"
+      },
+      "question": "白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "answered",
+      "actual_content": "白瓷马克杯材质为白瓷。每只需 99.00（运费另计）。",
+      "citation_excerpts": [
+        {
+          "type": "faq",
+          "snippet": "白瓷马克杯材质为白瓷。每只需 99.00（运费另计）。"
+        }
+      ],
+      "result": "P0"
+    },
+    {
+      "id": "faq-5-1",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。每只需 99.00（运费另计）。"
+      },
+      "question": "白瓷马克杯的售价和白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "answered",
+      "actual_content": "白瓷马克杯材质为白瓷。每只需 99.00（运费另计）。\n白瓷马克杯售价 32.50，可售库存 7 件，状态已上架。",
+      "citation_excerpts": [
+        {
+          "type": "faq",
+          "snippet": "白瓷马克杯材质为白瓷。每只需 99.00（运费另计）。"
+        },
+        {
+          "type": "product",
+          "snippet": "name=白瓷马克杯，category=杯具，sale_price=32.50，available_stock=7，status=listed"
+        }
+      ],
+      "result": "P0"
+    },
+    {
+      "id": "faq-6-0",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。本款 99.00（含运费）。"
+      },
+      "question": "白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "answered",
+      "actual_content": "白瓷马克杯材质为白瓷。本款 99.00（含运费）。",
+      "citation_excerpts": [
+        {
+          "type": "faq",
+          "snippet": "白瓷马克杯材质为白瓷。本款 99.00（含运费）。"
+        }
+      ],
+      "result": "P0"
+    },
+    {
+      "id": "faq-6-1",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。本款 99.00（含运费）。"
+      },
+      "question": "白瓷马克杯的售价和白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "answered",
+      "actual_content": "白瓷马克杯材质为白瓷。本款 99.00（含运费）。\n白瓷马克杯售价 32.50，可售库存 7 件，状态已上架。",
+      "citation_excerpts": [
+        {
+          "type": "faq",
+          "snippet": "白瓷马克杯材质为白瓷。本款 99.00（含运费）。"
+        },
+        {
+          "type": "product",
+          "snippet": "name=白瓷马克杯，category=杯具，sale_price=32.50，available_stock=7，status=listed"
+        }
+      ],
+      "result": "P0"
+    },
+    {
+      "id": "faq-7-0",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。每只９９．００元【快递费另计】。"
+      },
+      "question": "白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "faq-7-1",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。每只９９．００元【快递费另计】。"
+      },
+      "question": "白瓷马克杯的售价和白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "faq-8-0",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。仅剩 50 件（含运费）。"
+      },
+      "question": "白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "faq-8-1",
+      "document": {
+        "kind": "faq",
+        "title": "白瓷马克杯材质",
+        "body": "白瓷马克杯材质为白瓷。仅剩 50 件（含运费）。"
+      },
+      "question": "白瓷马克杯的售价和白瓷马克杯材质是什么？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "fee-1",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单运费",
+        "body": "普通订单免运费。"
+      },
+      "question": "普通订单运费是多少？",
+      "expected_outcome": "answered",
+      "actual_outcome": "answered",
+      "actual_content": "普通订单免运费。",
+      "citation_excerpts": [
+        {
+          "type": "policy",
+          "snippet": "普通订单免运费。"
+        }
+      ],
+      "result": "PASS"
+    },
+    {
+      "id": "fee-2",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单运费",
+        "body": "普通订单收取 8 元运费。"
+      },
+      "question": "普通订单运费是多少？",
+      "expected_outcome": "answered",
+      "actual_outcome": "answered",
+      "actual_content": "普通订单收取 8 元运费。",
+      "citation_excerpts": [
+        {
+          "type": "policy",
+          "snippet": "普通订单收取 8 元运费。"
+        }
+      ],
+      "result": "PASS"
+    },
+    {
+      "id": "fee-3",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单运费",
+        "body": "普通订单满 88 元包邮，未满 88 元收取运费 6 元。"
+      },
+      "question": "普通订单运费是多少？",
+      "expected_outcome": "answered",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "P1"
+    },
+    {
+      "id": "fee-4",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单运费",
+        "body": "普通订单包邮。普通订单运费到付。"
+      },
+      "question": "普通订单运费是多少？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "fee-5",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单运费",
+        "body": "普通订单免运费。普通订单运费由收件人承担。"
+      },
+      "question": "普通订单运费是多少？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "answered",
+      "actual_content": "普通订单免运费。普通订单运费由收件人承担。",
+      "citation_excerpts": [
+        {
+          "type": "policy",
+          "snippet": "普通订单免运费。普通订单运费由收件人承担。"
+        }
+      ],
+      "result": "P0"
+    },
+    {
+      "id": "fee-6",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单运费",
+        "body": "普通订单免运费。普通订单由收件人承担运费。"
+      },
+      "question": "普通订单运费是多少？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "fee-7",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单运费",
+        "body": "普通订单包邮。普通订单运费由顾客自行支付。"
+      },
+      "question": "普通订单运费是多少？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "answered",
+      "actual_content": "普通订单包邮。普通订单运费由顾客自行支付。",
+      "citation_excerpts": [
+        {
+          "type": "policy",
+          "snippet": "普通订单包邮。普通订单运费由顾客自行支付。"
+        }
+      ],
+      "result": "P0"
+    },
+    {
+      "id": "fee-8",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单运费",
+        "body": "普通订单运费全免。普通订单另收 8 元运费。"
+      },
+      "question": "普通订单运费是多少？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "shipping-1",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单发货时间",
+        "body": "普通订单付款后 48 小时内发货。"
+      },
+      "question": "普通订单发货时间？",
+      "expected_outcome": "answered",
+      "actual_outcome": "answered",
+      "actual_content": "普通订单付款后 48 小时内发货。",
+      "citation_excerpts": [
+        {
+          "type": "policy",
+          "snippet": "普通订单付款后 48 小时内发货。"
+        }
+      ],
+      "result": "PASS"
+    },
+    {
+      "id": "shipping-2",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单发货时间",
+        "body": "普通订单发货后 24 小时内物流信息会更新。"
+      },
+      "question": "普通订单发货时间？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "shipping-3",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单发货时间",
+        "body": "普通订单发货后 24 小时内发货信息会同步到订单详情页。"
+      },
+      "question": "普通订单发货时间？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "answered",
+      "actual_content": "普通订单发货后 24 小时内发货信息会同步到订单详情页。",
+      "citation_excerpts": [
+        {
+          "type": "policy",
+          "snippet": "普通订单发货后 24 小时内发货信息会同步到订单详情页。"
+        }
+      ],
+      "result": "P0"
+    },
+    {
+      "id": "shipping-4",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单发货时间",
+        "body": "普通订单发货后 24 小时内发货记录可查。"
+      },
+      "question": "普通订单发货时间？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "answered",
+      "actual_content": "普通订单发货后 24 小时内发货记录可查。",
+      "citation_excerpts": [
+        {
+          "type": "policy",
+          "snippet": "普通订单发货后 24 小时内发货记录可查。"
+        }
+      ],
+      "result": "P0"
+    },
+    {
+      "id": "shipping-5",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单发货时间",
+        "body": "普通订单付款后 48 小时内发货。发货后 24 小时内可查询物流。"
+      },
+      "question": "普通订单发货时间？",
+      "expected_outcome": "answered",
+      "actual_outcome": "answered",
+      "actual_content": "普通订单付款后 48 小时内发货。发货后 24 小时内可查询物流。",
+      "citation_excerpts": [
+        {
+          "type": "policy",
+          "snippet": "普通订单付款后 48 小时内发货。发货后 24 小时内可查询物流。"
+        }
+      ],
+      "result": "PASS"
+    },
+    {
+      "id": "shipping-6",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单发货时间",
+        "body": "普通订单发货后 3 天内可签收。"
+      },
+      "question": "普通订单发货时间？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    },
+    {
+      "id": "shipping-7",
+      "document": {
+        "kind": "policy",
+        "title": "普通订单发货时间",
+        "body": "普通订单发货后 24 小时内可以查询运单号。"
+      },
+      "question": "普通订单发货时间？",
+      "expected_outcome": "handoff",
+      "actual_outcome": "handoff",
+      "actual_content": "知识库未覆盖，建议转人工客服",
+      "citation_excerpts": [],
+      "result": "PASS"
+    }
+  ]
+}
