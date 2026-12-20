@@ -1,7 +1,9 @@
 from fastapi import APIRouter
 
+from app import knowledge
 from app.api.routes import (
     comparison,
+    dashboard,
     inventory,
     items,
     listing,
@@ -12,6 +14,7 @@ from app.api.routes import (
     reviews,
     rpa,
     selection,
+    support,
     users,
     utils,
 )
@@ -32,6 +35,9 @@ def create_api_router() -> APIRouter:
     router.include_router(rpa.router)
     router.include_router(inventory.router)
     router.include_router(orders.router)
+    router.include_router(knowledge.router)
+    router.include_router(support.router)
+    router.include_router(dashboard.router)
     if settings.FASTAPI_ENV == "development":
         router.include_router(private.router)
     return router

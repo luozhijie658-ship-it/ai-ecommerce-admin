@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     COMPARISON_API_KEY: SecretStr = SecretStr("")
     LISTING_PROVIDER: Literal["mock", "real"] = "mock"
 
+    SUPPORT_LLM_PROVIDER: Literal["mock", "openai"] = "mock"
+    SUPPORT_LLM_BASE_URL: str = ""
+    SUPPORT_LLM_API_KEY: SecretStr = SecretStr("")
+    SUPPORT_LLM_MODEL: str = ""
+
     RPA_EXECUTOR: Literal["mock", "yingdao"] = "mock"
     RPA_EXPORT_ROOT: Path = Path("data/rpa-exports")
     RPA_LEASE_SECONDS: int = Field(default=300, ge=1, le=86400)

@@ -25,13 +25,14 @@ from sqlalchemy import (
     Numeric,
     SQLColumnExpression,
     String,
+    Text,
     UniqueConstraint,
     column,
     desc,
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlmodel import Field, Relationship, SQLModel
 from sqlmodel._compat import SQLModelConfig
 
@@ -274,6 +275,12 @@ class Product(ProductBase, table=True):
             "ix_products_selection_lookup",
             norm(column("name")),
             norm(column("category")),
+        ),
+        Index(
+            "ix_products_kb_terms",
+            # PostgreSQL's reflected spelling avoids a spurious Alembic index diff.
+            text("kb_terms_v1((name::text || ' '::text) || category::text)"),
+            postgresql_using="gin",
         ),
     )
 
@@ -1308,6 +1315,152 @@ class InventoryAlert(SQLModel, table=True):
     resolved_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     acknowledged_by: uuid.UUID | None = Field(
         default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+
+
+class SupportRecord(SQLModel):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
+    )
+    updated_at: datetime = Field(
+        default=None, nullable=False, sa_type=DateTime(timezone=True)
+    )
+
+    def model_post_init(self, context: Any) -> None:
+        if self.updated_at is None:
+            self.__dict__["updated_at"] = self.created_at
+
+
+class KBDocument(SupportRecord, table=True):
+    __tablename__ = "kb_documents"
+    __table_args__ = (
+        UniqueConstraint("id", "version", name="uq_kb_documents_version"),
+        CheckConstraint("kind IN ('policy', 'faq')", name="ck_kb_documents_kind"),
+        CheckConstraint("version > 0", name="ck_kb_documents_version"),
+        CheckConstraint(
+            "title ~ '[^[:space:]]' AND strpos(title, chr(13)) = 0",
+            name="ck_kb_documents_title",
+        ),
+        CheckConstraint(
+            "char_length(body) BETWEEN 1 AND 20000 AND body ~ '[^[:space:]]' "
+            "AND strpos(body, chr(13)) = 0",
+            name="ck_kb_documents_body",
+        ),
+        CheckConstraint("updated_at >= created_at", name="ck_kb_documents_times"),
+        Index("ix_kb_documents_updated", desc("updated_at"), desc("id")),
+    )
+
+    kind: str = Field(max_length=16)
+    title: str = Field(max_length=200)
+    body: str = Field(sa_type=Text())
+    version: int = Field(
+        default=1, sa_type=BigInteger(), sa_column_kwargs={"server_default": "1"}
+    )
+    created_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    updated_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+
+
+class KBChunk(SQLModel, table=True):
+    __tablename__ = "kb_chunks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["document_id", "document_version"],
+            ["kb_documents.id", "kb_documents.version"],
+            name="fk_kb_chunks_document",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("document_id", "chunk_no", name="uq_kb_chunks_number"),
+        CheckConstraint("chunk_no >= 0", name="ck_kb_chunks_number"),
+        CheckConstraint(
+            "start_char >= 0 AND end_char <= 20000 "
+            "AND end_char - start_char BETWEEN 1 AND 400 "
+            "AND char_length(content) = end_char - start_char",
+            name="ck_kb_chunks_span",
+        ),
+        CheckConstraint(
+            "array_position(terms, NULL) IS NULL AND array_position(terms, '') IS NULL",
+            name="ck_kb_chunks_terms",
+        ),
+        Index("ix_kb_chunks_terms", "terms", postgresql_using="gin"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    document_id: uuid.UUID
+    document_version: int = Field(sa_type=BigInteger())
+    chunk_no: int
+    start_char: int
+    end_char: int
+    content: str = Field(sa_type=Text())
+    terms: list[str] = Field(sa_type=ARRAY(Text()))
+
+
+class SupportSession(SupportRecord, table=True):
+    __tablename__ = "support_sessions"
+    __table_args__ = (
+        CheckConstraint("title ~ '[^[:space:]]'", name="ck_support_sessions_title"),
+        CheckConstraint("last_turn >= 0", name="ck_support_sessions_turn"),
+        CheckConstraint("updated_at >= created_at", name="ck_support_sessions_times"),
+        Index("ix_support_sessions_owner", "owner_id", desc("updated_at"), desc("id")),
+    )
+
+    owner_id: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    title: str = Field(max_length=100)
+    last_turn: int = Field(
+        default=0, sa_type=BigInteger(), sa_column_kwargs={"server_default": "0"}
+    )
+
+
+class SupportMessage(SQLModel, table=True):
+    __tablename__ = "support_messages"
+    __table_args__ = (
+        UniqueConstraint(
+            "session_id", "turn_no", "role", name="uq_support_messages_turn"
+        ),
+        UniqueConstraint(
+            "session_id", "request_id", "role", name="uq_support_messages_request"
+        ),
+        CheckConstraint("turn_no > 0", name="ck_support_messages_turn"),
+        CheckConstraint(
+            "content ~ '[^[:space:]]' AND char_length(content) <= "
+            "CASE WHEN role = 'user' THEN 1000 ELSE 3000 END",
+            name="ck_support_messages_content",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(citations) = 'array' AND ("
+            "(role = 'user' AND provider IS NULL AND outcome IS NULL AND citations = '[]'::jsonb) OR "
+            "(role = 'assistant' AND product_id IS NULL AND provider IS NOT NULL "
+            "AND provider IN ('mock', 'openai') AND outcome IS NOT NULL AND ("
+            "(outcome = 'answered' AND jsonb_array_length(citations) BETWEEN 1 AND 5) OR "
+            "(outcome = 'handoff' AND content = '知识库未覆盖，建议转人工客服' AND citations = '[]'::jsonb))))",
+            name="ck_support_messages_payload",
+        ),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    session_id: uuid.UUID = Field(
+        foreign_key="support_sessions.id", ondelete="RESTRICT"
+    )
+    turn_no: int = Field(sa_type=BigInteger())
+    request_id: uuid.UUID
+    role: str = Field(max_length=16)
+    content: str = Field(sa_type=Text())
+    product_id: uuid.UUID | None = None
+    provider: str | None = Field(default=None, max_length=16)
+    outcome: str | None = Field(default=None, max_length=16)
+    citations: list[dict[str, Any]] = Field(
+        default_factory=list,
+        sa_type=JSONB(),
+        sa_column_kwargs={"server_default": text("'[]'::jsonb")},
     )
     created_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)

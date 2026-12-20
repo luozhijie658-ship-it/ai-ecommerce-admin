@@ -10,7 +10,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from pydantic import PostgresDsn
+from pydantic import PostgresDsn, SecretStr
 from sqlalchemy import Engine
 from sqlmodel import Session, create_engine
 
@@ -58,6 +58,10 @@ def db() -> Generator[Session]:
         temporary_database() as test_engine,
         Session(test_engine) as session,
         patch.object(settings, "LISTING_PROVIDER", "mock"),
+        patch.object(settings, "SUPPORT_LLM_PROVIDER", "mock"),
+        patch.object(settings, "SUPPORT_LLM_BASE_URL", ""),
+        patch.object(settings, "SUPPORT_LLM_API_KEY", SecretStr("")),
+        patch.object(settings, "SUPPORT_LLM_MODEL", ""),
         TemporaryDirectory() as export_dir,
         patch.object(settings, "RPA_EXPORT_ROOT", Path(export_dir)),
         patch.object(settings, "RPA_EXECUTOR", "mock"),

@@ -285,7 +285,9 @@ def test_manual_yingdao_missing_config_fails_alongside_mock_and_can_retry(
     assert failed.provider == "yingdao" and failed.status == "failed"
     assert failed.error_code == "RPA_CONFIG_MISSING"
     assert failed.error_detail == "影刀客户端地址或签名令牌未配置"
-    assert failed.lease_until is failed.result is failed.export_file_path is None
+    assert failed.lease_until is None
+    assert failed.result is None
+    assert failed.export_file_path is None
     first = details(client, operator, task)["current_attempt"]
     assert first["executor_id"] is None
 

@@ -127,7 +127,7 @@ When restoring history into a re-upgraded schema, restore `review_records`, then
 
 ### RPA, orders and inventory
 
-The [RPA revision](app/alembic/versions/ff925444a3fc_add_rpa.py) follows `33d5ee994f09`. The [inventory revision](app/alembic/versions/4a76912d1202_add_orders_and_inventory.py) is the new head. Existing products start with zero available units and a disabled threshold. Import or count physical stock before taking orders. See the [API examples](../docs/api.md#模块-6--影刀-rpa-自动化对接) for payloads and role permissions.
+The [RPA revision](app/alembic/versions/ff925444a3fc_add_rpa.py) follows `33d5ee994f09`. The [inventory revision](app/alembic/versions/4a76912d1202_add_orders_and_inventory.py) precedes the [support revision](app/alembic/versions/a71c6d5f6cbe_add_support.py). The dashboard reads existing tables. See the [migration and recovery plan](../docs/schema.md#模块-89-的迁移与回退) before upgrading to `a71c6d5f6cbe`. Existing products start with zero available units and a disabled threshold. Import or count physical stock before taking orders. See the [API examples](../docs/api.md#模块-6--影刀-rpa-自动化对接) for payloads and role permissions.
 
 From the project root, stop new client submissions and let active attempts finish. Run each step only after the previous one succeeds. The worker shares the backend image. Back up the database and any existing export volume while writes are stopped. Verify the backups before upgrading.
 

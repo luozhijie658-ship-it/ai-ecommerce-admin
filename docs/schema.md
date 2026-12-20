@@ -1,8 +1,8 @@
 # 数据模型与迁移方案
 
-模块 0～5 已在隔离环境验收，模块 1.5 复用主图字段。当前 [SQLModel 模型](../backend/app/models.py) 对应 [Alembic 版本目录](../backend/app/alembic/versions/) 中的 `4a76912d1202`。模块 6、7 接在 `33d5ee994f09` 之后，已在隔离 PostgreSQL 库验收。接口与角色权限见 [API 设计](api.md)，实施顺序见 [进度清单](progress.md)。
+模块 0～5 已在隔离环境验收，模块 1.5 复用主图字段。当前 [SQLModel 模型](../backend/app/models.py) 对应 [Alembic 版本目录](../backend/app/alembic/versions/) 中的 `a71c6d5f6cbe`。模块 6、7 接在 `33d5ee994f09` 之后，已在隔离 PostgreSQL 库验收。接口与角色权限见 [API 设计](api.md)，实施顺序见 [进度清单](progress.md)。
 
-模块 8、9 为待实施设计，见[知识文档与分块](#知识文档与分块)、[实时汇总口径](#实时汇总口径)及[迁移与回退](#模块-89-的迁移与回退)。
+模块 8、9 已完成后端实现和隔离库验证，见[知识文档与分块](#知识文档与分块)、[实时汇总口径](#实时汇总口径)及[迁移与回退](#模块-89-的迁移与回退)。
 
 ## 模块 0 · 用户角色
 
@@ -400,7 +400,7 @@ RETURNING available_stock;
 
 ## 模块 8 · AI 智能客服（RAG 知识库问答）
 
-**设计阶段，尚未迁移。** 管理员维护平台政策和客服 FAQ。文档在写入时分块，商品直接从 `products` 取当前资料。两类来源共用检索与引用校验，只有通过校验的证据能进入答案。见[客服接口与权限](api.md#客服接口与权限矩阵)和[客服验收](progress.md#智能客服验收)。
+管理员维护平台政策和客服 FAQ。文档在写入时分块，商品直接从 `products` 取当前资料。两类来源共用检索与引用校验，只有通过校验的证据能进入答案。见[客服接口与权限](api.md#客服接口与权限矩阵)和[客服验收](progress.md#智能客服验收)。
 
 ### 知识文档与分块
 
@@ -503,7 +503,7 @@ ORDER BY day;
 
 ## 模块 8、9 的迁移与回退
 
-1. **基线与备份。** 当前唯一 head 仍为 `4a76912d1202`。实施模块 8 时注册 SQLModel，追加一条 `down_revision = "4a76912d1202"` 的 Alembic revision，实际 ID 在生成时确定。保留历史版本，人工补齐分词函数、表达式索引和检查约束。先在 PostgreSQL 18 空库和含模块 0～7 合成数据的恢复库演练。部署前停写、停 worker，备份并验证恢复，安排商品建索引的锁表窗口。
+1. **基线与备份。** 模块 8 的[迁移 `a71c6d5f6cbe`](../backend/app/alembic/versions/a71c6d5f6cbe_add_support.py) 是唯一 head，`down_revision = "4a76912d1202"`。模块 9 复用业务表。已在 PostgreSQL 18 空库和含模块 0～7 合成数据的恢复库完成[升降级与恢复演练](progress.md#模块-89-后端验证)。部署前停写、停 worker，备份并验证恢复，安排商品建索引的锁表窗口。
 2. **升级。** 在同一事务依次建 `kb_terms_v1`、`kb_documents`、`kb_chunks`、`support_sessions`、`support_messages` 和所属约束、索引，最后建商品表达式索引 `ix_products_kb_terms`。存量商品由索引自动覆盖，四张新表为空，不写演示文档、对话或指标。核对 `alembic heads`、`upgrade head`、`alembic check` 和函数、索引定义，确认商品版本、状态、库存和原业务数据未变，再启用客服与看板。
 3. **回退。** 仅撤回模块 9 时停用看板入口即可。若后续确需加索引，另接在模块 8 后独立迁移，先仅撤回该版新增索引。退模块 8 前关闭两个模块入口，排空在途问答，停写和 worker。导出文档、块、会话、消息及引用，备份不可恢复或仍有在途请求时中止。`alembic downgrade 4a76912d1202` 先删 `ix_products_kb_terms`，再按 `support_messages → support_sessions → kb_chunks → kb_documents` 移除新表及所属约束和索引，最后删 `kb_terms_v1(text)`，保留模块 0～7 的表和索引。
 4. **恢复核对。** 降级丢失客服数据及相应指标。重新升级只恢复结构，须从一致备份按依赖顺序恢复原 UUID、版本、块、幂等键、会话轮次和历史引用。核对每轮一问一答、引用快照、商品与订单库存对账及看板聚合后再开放服务。
