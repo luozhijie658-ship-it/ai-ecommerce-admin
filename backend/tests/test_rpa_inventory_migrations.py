@@ -1,22 +1,14 @@
 """PostgreSQL constraints, upgrade preservation, and rollback interlocks."""
 
-import secrets
-from uuid import uuid4
-
 import pytest
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine, inspect
+from sqlalchemy import Connection, Engine, inspect
 from sqlalchemy.exc import DBAPIError
-from sqlmodel import Session
 
-from app import rpa
-from app.core.config import settings
-from app.models import RpaToken, User
 from tests.test_automation_migrations import _check_updates, _reject, _seed_comparison
 from tests.test_review_listing_migrations import LISTING, PRODUCT_STATE, PRODUCTS
-from tests.utils.utils import random_email, random_lower_string
 
 RPA = "ff925444a3fc"
 ORDERS = "4a76912d1202"
@@ -92,30 +84,33 @@ def test_backfill_and_round_trip(migration_engine: Engine, populated: bool) -> N
             assert set(inspect(migration_engine).get_table_names()) == baseline
 
 
-def test_rpa_guards_and_immutable_attempt(
-    migration_engine: Engine, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "RPA_CLIENT_URL", "https://yingdao.example.invalid")
+def seed_rpa(conn: Connection) -> None:
+    """Seed the pre-audit schema without invoking today's task service."""
+    conn.exec_driver_sql("""
+        WITH task AS (
+            INSERT INTO rpa_tasks (
+                id, provider, scenario, payload, payload_hash, request_hash,
+                idempotency_key, created_at, queued_at
+            ) VALUES (
+                gen_random_uuid(), 'yingdao', 'report_export',
+                '{"report_type":"sales","format":"csv","filters":{}}',
+                repeat('a',64), repeat('b',64), gen_random_uuid(), now(), now()
+            ) RETURNING id, provider
+        )
+        INSERT INTO rpa_execution_logs(id, task_id, provider)
+        SELECT gen_random_uuid(), id, provider FROM task
+    """)
+
+
+def test_rpa_guards_and_immutable_attempt(migration_engine: Engine) -> None:
     config = Config("alembic.ini")
     command.upgrade(config, RPA)
-    with Session(migration_engine) as session, session.begin():
-        admin = User(email=random_email(), hashed_password=random_lower_string())
-        session.add(admin)
-        session.add(RpaToken(token_id=uuid4().hex, token_hash=secrets.token_hex(32)))
-        session.flush()
-        task = rpa.submit(
-            session,
-            admin.id,
-            uuid4(),
-            rpa.TaskCreate.model_validate(
-                {
-                    "scenario": "report_export",
-                    "provider": "yingdao",
-                    "payload": {"report_type": "sales", "format": "csv"},
-                }
-            ),
-        )
-        task_id = task.id
+    with migration_engine.begin() as conn:
+        seed_rpa(conn)
+        conn.exec_driver_sql("""
+            INSERT INTO rpa_tokens(id,token_id,token_hash,scopes,active,created_at)
+            VALUES(gen_random_uuid(),'fixture','fixture','["pull","callback"]',true,now())
+        """)
     with pytest.raises(DBAPIError, match="Revoke RPA tokens"):
         command.downgrade(config, LISTING)
     with migration_engine.begin() as conn:
@@ -140,45 +135,90 @@ def test_rpa_guards_and_immutable_attempt(
             """INSERT INTO rpa_execution_logs(id,task_id,attempt_no,provider)
             SELECT gen_random_uuid(),task_id,attempt_no,provider FROM rpa_execution_logs""",
         )
-    with Session(migration_engine) as session, session.begin():
-        (job,) = rpa.claim(session, provider="yingdao", executor_id="test", limit=1)
-        assert job.task_id == task_id
+    with migration_engine.begin() as conn:
+        conn.exec_driver_sql("""
+            UPDATE rpa_tasks SET status='dispatched', dispatched_at=now(),
+                lease_until=now()+interval '1 minute'
+        """)
+        conn.exec_driver_sql("""
+            UPDATE rpa_execution_logs SET status='dispatched', dispatched_at=now()
+        """)
     with pytest.raises(DBAPIError, match="active or unconfirmed"):
         command.downgrade(config, LISTING)
-    with Session(migration_engine) as session, session.begin():
-        rpa.recover(session, job.lease_until)
+    with migration_engine.begin() as conn:
+        timeout = """status='failed', started_at=dispatched_at, finished_at=now(),
+            duration_ms=0, error_code='RPA_LEASE_TIMEOUT', error_detail='timeout'"""
+        conn.exec_driver_sql(f"UPDATE rpa_tasks SET lease_until=NULL, {timeout}")
+        conn.exec_driver_sql(f"UPDATE rpa_execution_logs SET {timeout}")
     with pytest.raises(DBAPIError, match="active or unconfirmed"):
         command.downgrade(config, LISTING)
     with pytest.raises(DBAPIError, match="immutable"), migration_engine.begin() as conn:
         conn.exec_driver_sql("UPDATE rpa_execution_logs SET error_detail='changed'")
-    with Session(migration_engine) as session, session.begin():
-        rpa.retry(session, task_id, 1)
+    with migration_engine.begin() as conn:
+        conn.exec_driver_sql("""
+            UPDATE rpa_tasks SET status='queued', attempt_no=2, queued_at=now(),
+                dispatched_at=NULL, started_at=NULL, finished_at=NULL,
+                duration_ms=NULL, error_code=NULL, error_detail=NULL
+        """)
+        conn.exec_driver_sql("""
+            INSERT INTO rpa_execution_logs(id,task_id,attempt_no,provider)
+            SELECT gen_random_uuid(),id,attempt_no,provider FROM rpa_tasks
+        """)
     # Re-queueing alone does not confirm what happened in the previous attempt.
     with pytest.raises(DBAPIError, match="active or unconfirmed"):
         command.downgrade(config, LISTING)
-    with Session(migration_engine) as session, session.begin():
-        rpa.claim(session, provider="yingdao", executor_id="test", limit=1)
-        for status in ("running", "failed"):
-            receipt = rpa.Callback.model_validate(
-                {
-                    "attempt_no": 2,
-                    "executor_id": "test",
-                    "callback_id": uuid4(),
-                    "status": status,
-                    **(
-                        {
-                            "error_code": "RPA_FORM_VALIDATION_FAILED",
-                            "error_detail": "invalid",
-                        }
-                        if status == "failed"
-                        else {}
-                    ),
-                }
-            )
-            rpa.callback(session, task_id, receipt, provider="yingdao")
     with migration_engine.begin() as conn:
+        confirmed = """status='failed', dispatched_at=now(), started_at=now(), finished_at=now(),
+            duration_ms=0, error_code='RPA_FORM_VALIDATION_FAILED', error_detail='invalid'"""
+        conn.exec_driver_sql(f"UPDATE rpa_tasks SET {confirmed}")
+        conn.exec_driver_sql(
+            f"UPDATE rpa_execution_logs SET callback_id=gen_random_uuid(), {confirmed} WHERE attempt_no=2"
+        )
         conn.exec_driver_sql("UPDATE rpa_tokens SET active=false")
     command.downgrade(config, LISTING)
+
+
+def seed_order(conn: Connection) -> None:
+    """Module 7 fixture for a paid order on the single listed PRODUCTS row."""
+    conn.exec_driver_sql("""
+        UPDATE products SET available_stock=3, low_stock_threshold=5, stock_updated_at=now()
+        WHERE status='listed'
+    """)
+    conn.exec_driver_sql("""
+        WITH paid AS (
+            INSERT INTO orders (id,order_no,source,total_amount,idempotency_key,created_at,
+                                updated_at,status,paid_at,version,requested_by)
+            SELECT gen_random_uuid(),'demo','manual',sale_price*2,gen_random_uuid(),now(),
+                   now(),'paid',now(),2,(SELECT id FROM "user" WHERE role='admin')
+            FROM products WHERE status='listed' RETURNING id
+        )
+        INSERT INTO order_items (id,order_id,product_id,product_ref,product_name_snapshot,
+                                 unit_price,line_total,quantity,created_at)
+        SELECT gen_random_uuid(),paid.id,p.id,p.id,p.name,p.sale_price,p.sale_price*2,2,now()
+        FROM products p CROSS JOIN paid WHERE p.status='listed'
+    """)
+    conn.exec_driver_sql("""
+        WITH inbound AS (
+            INSERT INTO inventory_logs(id,product_ref,product_id,kind,delta,quantity_before,
+                                       quantity_after,operation_key,created_at)
+            SELECT gen_random_uuid(),id,id,'inbound',5,0,5,gen_random_uuid(),now()
+            FROM products WHERE status='listed' RETURNING *
+        )
+        INSERT INTO inventory_operations(kind,operation_key,product_ref,request_hash,response)
+        SELECT kind,operation_key,product_ref,repeat('c',64),jsonb_build_object('inventory_log',to_jsonb(inbound))
+        FROM inbound
+    """)
+    conn.exec_driver_sql("""
+        INSERT INTO inventory_logs(id,product_ref,product_id,kind,delta,quantity_before,
+                                   quantity_after,operation_key,order_id,created_at)
+        SELECT gen_random_uuid(),product_id,product_id,'order_created',-2,5,3,order_id,order_id,now()
+        FROM order_items
+    """)
+    conn.exec_driver_sql("""
+        INSERT INTO inventory_alerts(id,product_ref,product_id,threshold,stock_at_trigger,
+                                     triggered_at,created_at)
+        SELECT gen_random_uuid(),id,id,5,3,now(),now() FROM products WHERE status='listed'
+    """)
 
 
 def test_stock_ledger_and_active_downgrade_guards(migration_engine: Engine) -> None:

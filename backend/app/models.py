@@ -2,6 +2,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from ipaddress import IPv4Address, IPv6Address
 from typing import Annotated, Any, Self
 from urllib.parse import urlsplit
 
@@ -32,7 +33,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, INET, JSONB
 from sqlmodel import Field, Relationship, SQLModel
 from sqlmodel._compat import SQLModelConfig
 
@@ -56,6 +57,73 @@ def string_enum(enum_type: type[StrEnum]) -> Enum:
 class UserRole(StrEnum):
     ADMIN = "admin"
     OPERATOR = "operator"
+
+
+class AuditLog(SQLModel, table=True):
+    __tablename__ = "audit_logs"
+    __table_args__ = (
+        CheckConstraint(
+            "summary ~ '[^[:space:]]' AND summary !~ E'[\\r\\n]'",
+            name="ck_audit_logs_summary",
+        ),
+        CheckConstraint(
+            "action ~ '^[a-z_]+[.][a-z_]+$' AND resource_type = split_part(action, '.', 1)",
+            name="ck_audit_logs_action",
+        ),
+        CheckConstraint(
+            """CASE WHEN action = 'auth.login_success'
+                     THEN actor_id IS NOT NULL AND resource_id IS NOT NULL AND resource_id = actor_id
+                     WHEN resource_type = 'auth' OR action = 'audit_log.export'
+                     THEN resource_id IS NULL ELSE resource_id IS NOT NULL END""",
+            name="ck_audit_logs_resource",
+        ),
+        CheckConstraint(
+            """jsonb_typeof(detail_json) = 'object' AND octet_length(detail_json::text) <= 4096
+               AND detail_json->>'source' IS NOT NULL
+               AND detail_json->>'source' IN ('user','anonymous','worker','rpa_client','system')""",
+            name="ck_audit_logs_detail",
+        ),
+        CheckConstraint(
+            """CASE WHEN detail_json->>'source' = 'user' THEN
+               actor_id IS NOT NULL AND actor_email IS NOT NULL AND actor_email ~ '[^[:space:]]'
+               AND actor_role IS NOT NULL AND actor_role IN ('admin','operator')
+               ELSE actor_id IS NULL AND actor_email IS NULL AND actor_role IS NULL END""",
+            name="ck_audit_logs_actor",
+        ),
+        CheckConstraint(
+            """ip_address IS NULL OR (detail_json->>'source' NOT IN ('worker','system')
+               AND masklen(ip_address) = CASE family(ip_address) WHEN 4 THEN 32 ELSE 128 END)""",
+            name="ck_audit_logs_ip",
+        ),
+        Index("ix_audit_logs_created", desc("created_at"), desc("id")),
+        Index("ix_audit_logs_action", "action", desc("created_at"), desc("id")),
+        Index(
+            "ix_audit_logs_resource", "resource_type", desc("created_at"), desc("id")
+        ),
+        Index(
+            "ix_audit_logs_actor_email",
+            func.lower(column("actor_email")),
+            desc("created_at"),
+            desc("id"),
+            postgresql_where=text("actor_email IS NOT NULL"),
+        ),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    actor_id: uuid.UUID | None = None
+    actor_email: str | None = Field(default=None, max_length=255)
+    actor_role: str | None = Field(default=None, max_length=16)
+    action: str = Field(max_length=64)
+    resource_type: str = Field(max_length=32)
+    resource_id: uuid.UUID | None = None
+    summary: str = Field(max_length=255)
+    detail_json: dict[str, Any] = Field(sa_type=JSONB)
+    ip_address: IPv4Address | IPv6Address | None = Field(default=None, sa_type=INET)
+    created_at: datetime = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),
+        sa_column_kwargs={"server_default": text("clock_timestamp()")},
+    )
 
 
 # Shared properties

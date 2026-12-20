@@ -1,11 +1,12 @@
 """Review state transitions. Callers lock existing products and own the commit."""
 
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlmodel import Session, col, select
 
+from app.audit import append_audit, context_for
 from app.models import (
     Product,
     ProductCreate,
@@ -47,25 +48,67 @@ def _enqueue(session: Session, product: Product, user_id: UUID) -> ReviewQueue:
     return entry
 
 
-def create_product(session: Session, data: ProductCreate, user_id: UUID) -> Product:
+def create_product(
+    session: Session,
+    data: ProductCreate,
+    user_id: UUID,
+    *,
+    candidate_id: UUID | None = None,
+) -> Product:
     product = Product.model_validate(data)
     session.add(product)
     session.flush()
     _enqueue(session, product, user_id)
+    facts: dict[str, object] = {
+        "version": product.version,
+        "to_status": product.status.value,
+    }
+    if candidate_id is not None:
+        facts["candidate_id"] = candidate_id
+    append_audit(
+        session,
+        context_for(session),
+        "product.import" if candidate_id is not None else "product.create",
+        product.id,
+        facts,
+    )
     return product
 
 
-def change_status(product: Product, status: ProductStatus) -> None:
+def change_status(
+    session: Session,
+    product: Product,
+    status: ProductStatus,
+    action: str,
+    **facts: object,
+) -> None:
+    previous = product.status
     product.status = status
     product.version += 1
     product.updated_at = get_datetime_utc()
+    append_audit(
+        session,
+        context_for(session),
+        action,
+        product.id,
+        {
+            "from_status": previous.value,
+            "to_status": status.value,
+            "version": product.version,
+            **facts,
+        },
+    )
 
 
 def edit_product(
     session: Session, product: Product, data: ProductUpdate, user_id: UUID
 ) -> None:
-    changes = data.model_dump(exclude_unset=True)
-    if all(getattr(product, key) == value for key, value in changes.items()):
+    changes = {
+        key: value
+        for key, value in data.model_dump(exclude_unset=True).items()
+        if getattr(product, key) != value
+    }
+    if not changes:
         return
     entry = (
         _lock_queue(session, product)
@@ -73,10 +116,16 @@ def edit_product(
         else None
     )
     product.sqlmodel_update(changes)
-    if product.status == ProductStatus.REJECTED:
-        change_status(product, ProductStatus.REJECTED)
+    status = (
+        ProductStatus.REJECTED
+        if product.status == ProductStatus.REJECTED
+        else ProductStatus.PENDING_REVIEW
+    )
+    change_status(
+        session, product, status, "product.update", changed_fields=sorted(changes)
+    )
+    if status == ProductStatus.REJECTED:
         return
-    change_status(product, ProductStatus.PENDING_REVIEW)
     if entry is None:
         _enqueue(session, product, user_id)
     else:
@@ -108,7 +157,9 @@ def submit(
         ):
             raise HTTPException(409, "请根据驳回意见修改商品资料后再提交")
 
-    change_status(product, ProductStatus.PENDING_REVIEW)
+    change_status(
+        session, product, ProductStatus.PENDING_REVIEW, "product.submit_review"
+    )
     return _enqueue(session, product, user_id)
 
 
@@ -132,8 +183,16 @@ def decide(
     ):
         raise HTTPException(409, "待审资料已变化或已处理，请刷新审核队列")
 
-    change_status(product, ProductStatus(decision))
+    review_id = uuid4()
+    change_status(
+        session,
+        product,
+        ProductStatus(decision),
+        "product.approve" if decision == "approved" else "product.reject",
+        review_id=review_id,
+    )
     record = ReviewRecord(
+        id=review_id,
         queue_id=entry.id,
         product_id=product.id,
         product_ref=product.id,

@@ -1,6 +1,7 @@
 from sqlmodel import Session, create_engine, select
 
 from app import crud
+from app.audit import SYSTEM, append_audit
 from app.core.config import settings
 from app.models import User, UserCreate, UserRole
 
@@ -35,4 +36,6 @@ def init_db(session: Session) -> None:
         role=UserRole.ADMIN,
         is_active=True,
     )
-    crud.create_user(session=session, user_create=user_in)
+    user = crud.create_user(session=session, user_create=user_in)
+    append_audit(session, SYSTEM, "user.create", user.id, {})
+    session.commit()

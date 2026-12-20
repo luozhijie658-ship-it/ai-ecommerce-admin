@@ -13,6 +13,7 @@ from app.api.automation import (
 )
 from app.api.deps import CurrentUser, SessionDep, get_current_user
 from app.api.routes.inventory import Page
+from app.audit import append_audit, context_for
 from app.models import SupportMessage, SupportSession
 from app.support_schemas import MessagePublic, NewSession, Question, SessionPublic, Turn
 
@@ -29,6 +30,8 @@ def create_session(
 ) -> SessionPublic:
     chat = SupportSession(owner_id=current_user.id, title=body.title)
     session.add(chat)
+    session.flush()
+    append_audit(session, context_for(session), "support_session.create", chat.id, {})
     result = SessionPublic.model_validate(chat)
     session.commit()
     return result

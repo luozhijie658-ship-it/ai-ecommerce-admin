@@ -2,12 +2,13 @@ from datetime import timedelta
 from email.header import Header
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.security import OAuth2PasswordRequestForm
 
 from app import crud
 from app.api.deps import CurrentUser, SessionDep, get_current_active_admin
+from app.audit import AuditContext, append_audit, context_for
 from app.core import security
 from app.core.config import settings
 from app.models import Message, NewPassword, Token, UserPublic, UserUpdate
@@ -23,7 +24,9 @@ router = APIRouter(tags=["login"])
 
 @router.post("/login/access-token")
 def login_access_token(
-    session: SessionDep, form_data: Annotated[OAuth2PasswordRequestForm, Depends()]
+    request: Request,
+    session: SessionDep,
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
 ) -> Token:
     """
     OAuth2 compatible token login, get an access token for future requests
@@ -35,10 +38,13 @@ def login_access_token(
         raise HTTPException(status_code=400, detail="Incorrect email or password")
     elif not user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
+    actor = AuditContext.for_user(user, request)
+    append_audit(session, actor, "auth.login_success", user.id, {})
+    session.commit()
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     return Token(
         access_token=security.create_access_token(
-            user.id, expires_delta=access_token_expires
+            actor.actor_id, expires_delta=access_token_expires
         )
     )
 
@@ -57,16 +63,18 @@ def recover_password(email: str, session: SessionDep) -> Message:
     Password Recovery
     """
     user = crud.get_user_by_email(session=session, email=email)
-
+    recipient = user.email if user else None
+    append_audit(session, context_for(session), "auth.recovery_request", None, {})
+    session.commit()
     # Always return the same response to prevent email enumeration attacks
     # Only send email if user actually exists
-    if user:
-        password_reset_token = generate_password_reset_token(email=email)
+    if recipient:
+        password_reset_token = generate_password_reset_token(email=recipient)
         email_data = generate_reset_password_email(
-            email_to=user.email, email=email, token=password_reset_token
+            email_to=recipient, email=recipient, token=password_reset_token
         )
         send_email(
-            email_to=user.email,
+            email_to=recipient,
             subject=email_data.subject,
             html_content=email_data.html_content,
         )
@@ -83,7 +91,7 @@ def reset_password(session: SessionDep, body: NewPassword) -> Message:
     email = verify_password_reset_token(token=body.token)
     if not email:
         raise HTTPException(status_code=400, detail="Invalid token")
-    user = crud.get_user_by_email(session=session, email=email)
+    user = crud.get_user_by_email(session=session, email=email, lock=True)
     if not user:
         # Don't reveal that the user doesn't exist - use same error as invalid token
         raise HTTPException(status_code=400, detail="Invalid token")
@@ -95,6 +103,8 @@ def reset_password(session: SessionDep, body: NewPassword) -> Message:
         db_user=user,
         user_in=user_in_update,
     )
+    append_audit(session, context_for(session), "user.password_reset", user.id, {})
+    session.commit()
     return Message(message="Password updated successfully")
 
 
@@ -122,4 +132,6 @@ def recover_password_html_content(email: str, session: SessionDep) -> Any:
     subject = email_data.subject
     if not subject.isascii():
         subject = Header(subject, charset="utf-8", maxlinelen=0).encode()
+    append_audit(session, context_for(session), "user.recovery_preview", user.id, {})
+    session.commit()
     return HTMLResponse(content=email_data.html_content, headers={"subject": subject})

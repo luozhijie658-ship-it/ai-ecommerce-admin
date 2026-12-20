@@ -1,3 +1,4 @@
+import logging
 import uuid
 from typing import Annotated
 
@@ -14,6 +15,7 @@ from app.api.deps import (
     get_current_active_admin,
     get_current_user,
 )
+from app.audit import AuditError, append_audit, context_for
 from app.listing import ensure_available
 from app.models import (
     Message,
@@ -31,6 +33,7 @@ from app.models import (
     UserRole,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/products", tags=["products"])
 
 NEXT_STATUS = {
@@ -113,8 +116,19 @@ def generate_product_image(
     if current_user.role not in (UserRole.ADMIN, UserRole.OPERATOR):
         raise HTTPException(status_code=403, detail="没有生成商品图的权限。")
     # Release the authentication query's connection before waiting for Gemini.
+    actor = context_for(session)
     session.close()
     image_id = product_images.generate(body)
+    try:
+        with session.begin():
+            append_audit(session, actor, "product_image.generate", image_id, {})
+    except Exception:
+        logger.error("Could not audit generated product image")
+        try:
+            product_images.image_path(image_id).unlink(missing_ok=True)
+        except OSError:
+            logger.error("Could not remove unaudited product image %s", image_id)
+        raise AuditError() from None
     url = request.url_for("product_image", image_id=image_id)
     return ProductImageResponse(image_url=str(url))
 
@@ -167,7 +181,12 @@ def update_product_status(
     if NEXT_STATUS.get(product.status) != body.status:
         raise HTTPException(status_code=409, detail="Invalid product status transition")
     ensure_available(session, product.id)
-    reviews.change_status(product, body.status)
+    reviews.change_status(
+        session,
+        product,
+        body.status,
+        "product.list" if body.status == ProductStatus.LISTED else "product.delist",
+    )
     return _save_product(session, product)
 
 
@@ -184,5 +203,7 @@ def delete_product(session: SessionDep, id: uuid.UUID) -> Message:
         raise HTTPException(409, "商品存在订单历史，不能删除")
     inventory.resolve_before_delete(session, id)
     session.delete(product)
+    session.flush()
+    append_audit(session, context_for(session), "product.delete", id, {})
     session.commit()
     return Message(message="Product deleted successfully")

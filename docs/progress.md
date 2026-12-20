@@ -1,6 +1,6 @@
 # 模块 0 至 10 进度清单
 
-**当前阶段为[模块 10 设计待确认](#模块-10--全局审计日志readme-与面试演示)。** 模块 8、9 已通过第五轮独立验收。沿用[收官基线](#收官基线)，主机直启仍有 [1 个静态资源 P1](#静态资源-p1-关闭方案)。以下旧版部署和测试记录按当时版本保留。
+**[模块 10 后端已交付](#模块-10-后端实测)，待前端接入与独立验收。** 模块 8、9 已通过第五轮独立验收。沿用[收官基线](#收官基线)，主机直启仍有 [1 个静态资源 P1](#静态资源-p1-关闭方案)。以下旧版部署和测试记录按当时版本保留。
 
 [模块 8 · AI 智能客服](#智能客服开发顺序)和[模块 9 · 经营数据看板](#看板开发顺序)已完成[后端隔离库验证](#模块-89-后端验证)和[前端联调](#模块-89-前端验证)。当前 Alembic head 为 `a71c6d5f6cbe`。
 
@@ -391,7 +391,7 @@ docker compose up -d --build --wait backend worker
 
 ## 模块 10 · 全局审计日志、README 与面试演示
 
-**角色 1 设计稿，等待确认。** 仅更新本清单及 [schema.md](schema.md#模块-10--全局审计日志)、[api.md](api.md#模块-10--全局审计日志)。未实施审计、迁移或构建改动，尚未创建演示材料。确认后再交给角色 2。
+**角色 2 后端已实现。** 依据 [schema.md](schema.md#模块-10--全局审计日志) 与 [api.md](api.md#模块-10--全局审计日志) 的设计落地，实测结果见[下节](#模块-10-后端实测)。下文收官基线、设计与验收计划保留供对照。
 
 | 交付项 | 设计结论 | 通过条件 |
 | --- | --- | --- |
@@ -399,6 +399,47 @@ docker compose up -d --build --wait backend worker
 | [审计日志页面](api.md#审计日志页面) | 仅管理员使用，列表与 CSV 共用六项筛选，详情复用列表行 | 两个 GET 对运营均返回 403，导出与列表全量对账，逐单元格防公式注入 |
 | [静态资源](#静态资源-p1-关闭方案) | 保留一个生产产物目录，构建前阻止错误覆盖 | 本机与 Docker 在 8000 端口复验通过后关闭 P1 |
 | [README](#根目录-readme-升级结构) 与[演示](#三分钟面试演示脚本规划) | 交代工程证据、启动与测试入口，用一笔订单贯穿 180 秒 | 新环境照文档可启动，演示中退库、GMV 和操作者可核对 |
+
+### 模块 10 后端实测
+
+本轮基于 `f1ef88a` 后的工作区变更。Windows、Python 3.14.4、PostgreSQL 18.7。未改动前端源码、构建配置、Compose 配置或 `.env`。
+
+| 项目 | 实测结果与证据 |
+| --- | --- |
+| 数据库 | 本机停写并停止 worker，`pg_dump` 完整备份后恢复到临时校验库。升级前的恢复副本和升级后的原库均与原 29 张业务表逐表逐行一致。[迁移](../backend/app/alembic/versions/5350dc1bb692_append_only_audit_logs.py) 从 `a71c6d5f6cbe` 升至唯一 head `5350dc1bb692`，含版本表 30 → 31 张。审计表 11 字段、主键外 4 索引，初始为空，`alembic check` 无差异。 |
+| 只追加与回退 | [隔离迁移回归](../backend/tests/test_audit_migrations.py)验证空库、合成数据、归档降级再升和原始记录恢复。未显式传 `-x audit_archived=true` 或有锁冲突时拒绝降级。语句级触发器拒绝 UPDATE、DELETE、TRUNCATE。临时受限角色实测 API 仅查询及追加，worker 仅追加且无 RETURNING。权限测试在事务内回滚，本机 Compose 仍共用数据库账号。 |
+| 事件与一致性 | [统一服务](../backend/app/audit.py)登记 18 类资源、61 个动作。[身份](../backend/tests/api/routes/test_identity_audit.py)、[商品与自动化](../backend/tests/api/routes/test_product_audit.py)、[影刀、库存订单与客服](../backend/tests/api/routes/test_operations_audit.py)回归覆盖凭据禁记、同事务回滚、拒绝事件独立持久化、幂等与身份快照。 |
+| 审计接口 | [两个 GET](../backend/app/api/routes/audit_logs.py) 已注册 OpenAPI。[接口回归](../backend/tests/api/routes/test_audit_logs.py)覆盖 401、403、降权、六项筛选、501 条匹配记录跨批对账、公式注入、失败与断连清理。隔离库另用 10,000 条合成记录抽查执行计划，组合筛选命中 20 行时使用邮箱索引，宽日期全量导出为顺序扫描及排序。 |
+| 后端验收 | 独立临时 PostgreSQL 上全量 `pytest -q` **679 通过、0 失败、0 跳过**，含仓库内 31 项固定问答，1 条 AnyIO 关于 pytest 10 的弃用告警。`ruff check app tests`、`ruff format --check app tests`、`mypy app tests`、`ty check app` 均通过。 |
+| 运行与材料 | 本机重建共享镜像、重建 API 与 worker，8000 端口健康检查返回 true，OpenAPI 仅有两个审计 GET。按 [README](../README.md#docker-快速启动) 另用独立 Compose 项目、新数据卷、已构建镜像验证初始化与启动，取消宿主机端口映射以避冲突。在容器内通过 HTTP 复核[三分钟脚本](demo-script.md)的模拟选品、比价、驳回重提、自动上架、影刀报表、库存 7 → 5 → 7、付款及取消后有效 GMV 53.80 → 0.00、有据回答和转人工。运营两次 403，管理员按六项条件导出与列表相符，确认 3 条订单及 2 条关联库存事件。隔离项目已清理。 |
+
+**P1 仍开放。** [后端托管](../backend/app/static_site.py)限定 `backend/app/frontend/`，生产启动验证入口与直接引用，开发缺包告警，缺失脚本返回 404。[托管用例](../backend/tests/test_static_site.py)覆盖缓存策略和路径隔离。实测本机 Docker 的 `/support/documents` 返回入口并设置 `no-cache`，入口直接引用的 JS、CSS 均为 200 且带哈希的资源长缓存。当前 [HTML 模板](../frontend/index.html) 引用缺失的 `/vite.svg`，实际返回 404，生产校验会阻断启动。请角色 3 修正该引用并处理 Vite 构建保护、客户端与审计页。Compose Watch 排除项、主机与无缓存镜像双路径、双角色浏览器验收和现场计时尚未完成。本轮未复测真实上游或历史 86 题全包。
+
+#### 模块 10 后端文件清单
+
+**新增 14 个文件**
+
+- `backend/app/`　[`audit.py`](../backend/app/audit.py)、[`audit_query.py`](../backend/app/audit_query.py)、[`static_site.py`](../backend/app/static_site.py)
+- `backend/app/alembic/versions/`　[`5350dc1bb692_append_only_audit_logs.py`](../backend/app/alembic/versions/5350dc1bb692_append_only_audit_logs.py)
+- `backend/app/api/`　[`audit_http.py`](../backend/app/api/audit_http.py)
+- `backend/app/api/routes/`　[`audit_logs.py`](../backend/app/api/routes/audit_logs.py)
+- `backend/tests/`　[`test_audit_migrations.py`](../backend/tests/test_audit_migrations.py)、[`test_static_site.py`](../backend/tests/test_static_site.py)
+- `backend/tests/api/routes/`　[`test_audit_logs.py`](../backend/tests/api/routes/test_audit_logs.py)、[`test_identity_audit.py`](../backend/tests/api/routes/test_identity_audit.py)、[`test_operations_audit.py`](../backend/tests/api/routes/test_operations_audit.py)、[`test_product_audit.py`](../backend/tests/api/routes/test_product_audit.py)
+- `backend/tests/utils/`　[`audit.py`](../backend/tests/utils/audit.py)
+- `docs/`　[`demo-script.md`](../docs/demo-script.md)
+
+**修改 38 个文件**
+
+- 仓库根目录　[`README.md`](../README.md)
+- `backend/app/`　[`crud.py`](../backend/app/crud.py)、[`inventory.py`](../backend/app/inventory.py)、[`knowledge.py`](../backend/app/knowledge.py)、[`listing.py`](../backend/app/listing.py)、[`listing_worker.py`](../backend/app/listing_worker.py)、[`main.py`](../backend/app/main.py)、[`models.py`](../backend/app/models.py)、[`orders.py`](../backend/app/orders.py)、[`reviews.py`](../backend/app/reviews.py)、[`rpa.py`](../backend/app/rpa.py)、[`rpa_auth.py`](../backend/app/rpa_auth.py)、[`rpa_worker.py`](../backend/app/rpa_worker.py)、[`selection.py`](../backend/app/selection.py)、[`support.py`](../backend/app/support.py)、[`worker.py`](../backend/app/worker.py)
+- `backend/app/alembic/`　[`env.py`](../backend/app/alembic/env.py)
+- `backend/app/api/`　[`deps.py`](../backend/app/api/deps.py)、[`main.py`](../backend/app/api/main.py)
+- `backend/app/api/routes/`　[`comparison.py`](../backend/app/api/routes/comparison.py)、[`items.py`](../backend/app/api/routes/items.py)、[`login.py`](../backend/app/api/routes/login.py)、[`private.py`](../backend/app/api/routes/private.py)、[`products.py`](../backend/app/api/routes/products.py)、[`support.py`](../backend/app/api/routes/support.py)、[`users.py`](../backend/app/api/routes/users.py)
+- `backend/app/core/`　[`db.py`](../backend/app/core/db.py)
+- `backend/tests/`　[`test_automation_migrations.py`](../backend/tests/test_automation_migrations.py)、[`test_migrations.py`](../backend/tests/test_migrations.py)、[`test_review_listing_migrations.py`](../backend/tests/test_review_listing_migrations.py)、[`test_rpa_inventory_migrations.py`](../backend/tests/test_rpa_inventory_migrations.py)、[`test_support_migrations.py`](../backend/tests/test_support_migrations.py)
+- `backend/tests/api/routes/`　[`test_login.py`](../backend/tests/api/routes/test_login.py)、[`test_product_images.py`](../backend/tests/api/routes/test_product_images.py)、[`test_users.py`](../backend/tests/api/routes/test_users.py)
+- `backend/tests/utils/`　[`item.py`](../backend/tests/utils/item.py)、[`user.py`](../backend/tests/utils/user.py)
+- `docs/`　[`progress.md`](../docs/progress.md)
 
 ### 收官基线
 
@@ -531,7 +572,7 @@ Invoke-RestMethod 'http://localhost:8000/api/v1/utils/health-check/'
 ### 开发顺序与验收清单
 
 - [x] **角色 1 · 设计。** 核对三份文档、表数、事务、权限、构建链和已有验收记录。约定事件字典、读接口、页面、P1 关闭条件、README 与演示分镜。
-- [ ] **用户确认后，角色 2 · 后端。** 先完成[表和迁移](schema.md#审计迁移与回退)，再实现[统一写入](schema.md#统一写入与安全边界)，覆盖登录与账号、商品和审核、worker、RPA、库存订单、知识库等所有[登记动作](schema.md#审计事件字典)。最后交付[两个管理接口](api.md#审计接口与权限)、OpenAPI 和隔离验证结果。同步落实 FastAPI 托管约定，与前端共同复验 P1。
+- [x] **角色 2 · 后端。** 已完成[迁移、统一写入、两项只读接口与后端托管校验](#模块-10-后端实测)。P1 整站验收仍需前端和独立验收配合。
 - [ ] **前端。** 按 OpenAPI 重建客户端与路由树，实现[审计日志页面](api.md#审计日志页面)，落实 Vite 构建路径校验和下载错误处理，完成双角色联调与两种构建验收。
 - [ ] **材料与独立验收。** 复验后补齐 `README.md`、`docs/architecture.png`、`docs/demo-script.md`。从新环境照文档启动，检查相对链接、图片、模拟标识、脱敏截图，按秒表走完演示。把新结果、提交、限制及 P1 证据回填到本清单。
 

@@ -1,5 +1,7 @@
 """Exercise the two automation revisions on disposable PostgreSQL databases."""
 
+from argparse import Namespace
+
 import psycopg
 import pytest
 from alembic import command
@@ -221,6 +223,7 @@ def test_empty_round_trip_and_snapshot_constraints(migration_engine: Engine) -> 
     config = Config("alembic.ini")
     command.upgrade(config, "head")
     command.check(config)
+    config.cmd_opts = Namespace(x=["audit_archived=true"])
     command.downgrade(config, PRODUCTS)
     command.upgrade(config, COMPARISON)
     with migration_engine.begin() as conn:

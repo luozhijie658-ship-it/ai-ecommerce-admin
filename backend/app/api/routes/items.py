@@ -4,7 +4,9 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from sqlmodel import col, func, select
 
+from app import crud
 from app.api.deps import CurrentUser, SessionDep
+from app.audit import append_audit, context_for
 from app.models import (
     Item,
     ItemCreate,
@@ -73,8 +75,8 @@ def create_item(
     """
     Create new item.
     """
-    item = Item.model_validate(item_in, update={"owner_id": current_user.id})
-    session.add(item)
+    item = crud.create_item(session=session, item_in=item_in, owner_id=current_user.id)
+    append_audit(session, context_for(session), "item.create", item.id, {})
     session.commit()
     session.refresh(item)
     return item
@@ -91,14 +93,16 @@ def update_item(
     """
     Update an item.
     """
-    item = session.get(Item, id)
+    item = session.get(Item, id, with_for_update=True)
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
     if current_user.role != UserRole.ADMIN and item.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not enough permissions")
     update_dict = item_in.model_dump(exclude_unset=True)
     item.sqlmodel_update(update_dict)
-    session.add(item)
+    if session.is_modified(item):
+        session.flush()
+        append_audit(session, context_for(session), "item.update", id, {})
     session.commit()
     session.refresh(item)
     return item
@@ -111,11 +115,13 @@ def delete_item(
     """
     Delete an item.
     """
-    item = session.get(Item, id)
+    item = session.get(Item, id, with_for_update=True)
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
     if current_user.role != UserRole.ADMIN and item.owner_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not enough permissions")
     session.delete(item)
+    session.flush()
+    append_audit(session, context_for(session), "item.delete", id, {})
     session.commit()
     return Message(message="Item deleted successfully")

@@ -24,6 +24,7 @@ from app.api.automation import (
     require_no_query,
 )
 from app.api.deps import CurrentAdmin, CurrentUser, SessionDep
+from app.audit import append_audit, context_for
 from app.models import KBChunk, KBDocument, get_datetime_utc
 
 router = APIRouter(prefix="/support/documents", tags=["support"])
@@ -197,6 +198,20 @@ def _detail(session: Session, document_id: UUID) -> DocumentDetail:
     return DocumentDetail.model_validate(row)
 
 
+def _audit_document(session: Session, action: str, document: DocumentSummary) -> None:
+    append_audit(
+        session,
+        context_for(session),
+        action,
+        document.id,
+        {
+            "version": document.version,
+            "kind": document.kind,
+            "chunk_count": document.chunk_count,
+        },
+    )
+
+
 @router.get("", dependencies=[Depends(require_empty_body)])
 def read_documents(
     session: SessionDep,
@@ -252,6 +267,7 @@ def create_document(
     session.add(document)
     _index_document(session, document)
     result = _detail(session, document.id)
+    _audit_document(session, "kb_document.upload", result)
     session.commit()
     return result
 
@@ -262,7 +278,8 @@ def update_document(
 ) -> DocumentDetail:
     document = _lock_document(session, document_id, body.expected_version)
     changes = body.model_dump(exclude={"expected_version"})
-    if any(getattr(document, key) != value for key, value in changes.items()):
+    changed = any(getattr(document, key) != value for key, value in changes.items())
+    if changed:
         session.exec(sa.delete(KBChunk).where(col(KBChunk.document_id) == document_id))
         document.sqlmodel_update(changes)
         document.version += 1
@@ -270,6 +287,8 @@ def update_document(
         document.updated_by = admin.id
         _index_document(session, document)
     result = _detail(session, document_id)
+    if changed:
+        _audit_document(session, "kb_document.update", result)
     session.commit()
     return result
 
@@ -283,5 +302,7 @@ def delete_document(
     document_id: UUID,
     params: Annotated[DocumentDelete, Query()],
 ) -> None:
-    session.delete(_lock_document(session, document_id, params.expected_version))
+    document = _lock_document(session, document_id, params.expected_version)
+    _audit_document(session, "kb_document.delete", _detail(session, document_id))
+    session.delete(document)
     session.commit()

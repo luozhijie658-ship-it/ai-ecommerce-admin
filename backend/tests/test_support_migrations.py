@@ -1,5 +1,6 @@
 """Exercise support on isolated PostgreSQL databases, including data restoration."""
 
+from argparse import Namespace
 from collections.abc import Iterable
 from uuid import uuid4
 
@@ -9,12 +10,9 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, Engine, inspect, text
-from sqlmodel import Session, select
 
-from app import inventory, listing, orders, rpa
 from app.core.config import settings
-from app.core.db import init_db
-from app.models import Product, ProductStatus, User
+from app.core.security import get_password_hash
 from tests.test_automation_migrations import (
     SCHEDULED_RUN,
     TASK,
@@ -22,8 +20,8 @@ from tests.test_automation_migrations import (
     _reject,
     _seed_comparison,
 )
-from tests.test_review_listing_migrations import PRODUCTS
-from tests.test_rpa_inventory_migrations import ORDERS
+from tests.test_review_listing_migrations import PRODUCTS, seed_listing
+from tests.test_rpa_inventory_migrations import ORDERS, seed_order, seed_rpa
 from tests.utils.utils import get_superuser_token_headers
 
 SUPPORT = "a71c6d5f6cbe"
@@ -31,59 +29,23 @@ SUPPORT_TABLES = ("kb_documents", "kb_chunks", "support_sessions", "support_mess
 
 
 def _seed_business(engine: Engine) -> None:
-    with Session(engine) as session:
-        init_db(session)
-        actor = session.exec(select(User.id)).one()
-        conn = session.connection()
+    # Exercise the historical schema without invoking services requiring audit_logs.
+    with engine.begin() as conn:
+        conn.execute(
+            text("""INSERT INTO "user"(id, email, hashed_password, role, is_active)
+                      VALUES(gen_random_uuid(), :email, :hashed, 'admin', true)"""),
+            {
+                "email": settings.FIRST_SUPERUSER,
+                "hashed": get_password_hash(settings.FIRST_SUPERUSER_PASSWORD),
+            },
+        )
         conn.exec_driver_sql(PRODUCTS)
         conn.exec_driver_sql(TASK)
         conn.exec_driver_sql(SCHEDULED_RUN)
         _seed_comparison(conn)
-        listed = session.exec(
-            select(Product.id).where(Product.status == ProductStatus.LISTED)
-        ).one()
-        approved = session.exec(
-            select(Product.id).where(Product.status == ProductStatus.APPROVED)
-        ).one()
-        listing.submit(
-            session,
-            batch_id=uuid4(),
-            product_ids=[approved],
-            platform="jd",
-            user_id=actor,
-        )
-        rpa.submit(
-            session,
-            actor,
-            uuid4(),
-            rpa.TaskCreate.model_validate(
-                {
-                    "scenario": "report_export",
-                    "provider": "mock",
-                    "payload": {"report_type": "sales", "format": "csv"},
-                }
-            ),
-        )
-        inventory.adjust(
-            session,
-            listed,
-            kind="inbound",
-            quantity=5,
-            note=None,
-            key=uuid4(),
-            actor_id=actor,
-        )
-        inventory.set_threshold(session, listed, 5)
-        order = orders.create(
-            session,
-            key=uuid4(),
-            actor_id=actor,
-            source="manual",
-            external_order_id=None,
-            quantities={listed: 2},
-        )
-        orders.advance(session, order.id, "paid", "pending", 1)
-        session.commit()
+        seed_listing(conn)
+        seed_rpa(conn)
+        seed_order(conn)
 
 
 def _snapshot(conn: Connection, tables: Iterable[str]) -> dict[str, str]:
@@ -103,8 +65,7 @@ def test_support_upgrade_and_restore(
 ) -> None:
     config = Config("alembic.ini")
     scripts = ScriptDirectory.from_config(config)
-    assert scripts.get_heads() == [SUPPORT]
-    assert [r.revision for r in scripts.iterate_revisions("head", ORDERS)] == [SUPPORT]
+    assert [r.revision for r in scripts.iterate_revisions(SUPPORT, ORDERS)] == [SUPPORT]
     command.upgrade(config, ORDERS)
     baseline = set(inspect(migration_engine).get_table_names()) - {"alembic_version"}
     if populated:
@@ -162,6 +123,14 @@ def test_support_upgrade_and_restore(
     with migration_engine.connect() as conn:
         backup = _snapshot(conn, SUPPORT_TABLES)
 
+    # Archive all rows before crossing the audit revision.
+    with migration_engine.connect() as conn:
+        backup.update(_snapshot(conn, ["audit_logs"]))
+        assert conn.scalar(
+            text("select jsonb_array_length(cast(:rows as jsonb))"),
+            {"rows": backup["audit_logs"]},
+        ) == conn.scalar(text("select count(*) from audit_logs"))
+    config.cmd_opts = Namespace(x=["audit_archived=true"])
     command.downgrade(config, ORDERS)
     with migration_engine.connect() as conn:
         assert _snapshot(conn, baseline) == original
@@ -182,7 +151,7 @@ def test_support_upgrade_and_restore(
             """),
                 {"rows": rows},
             )
-        assert _snapshot(conn, SUPPORT_TABLES) == backup
+        assert _snapshot(conn, backup) == backup
     if populated:
         assert client.post(url, headers=headers, json=body).json() == turn.json()
         assert client.get(url, headers=headers).json()["count"] == 2

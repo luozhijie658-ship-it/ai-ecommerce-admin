@@ -26,6 +26,7 @@ from sqlmodel import Session, col, func, or_, select
 
 from app import rpa_reports
 from app.api.automation import Platform
+from app.audit import append_audit, context_for
 from app.core.config import settings
 from app.models import (
     ImageUrl,
@@ -288,6 +289,23 @@ def _freeze_listing(session: Session, payload: ListingPayload) -> dict[str, Any]
     return {"schema_version": 1, "platform": payload.platform, "products": frozen}
 
 
+def _audit_task(
+    session: Session, task: RpaTask, action: str, previous: str | None = None
+) -> None:
+    facts: dict[str, object] = {
+        "attempt_no": task.attempt_no,
+        "provider": task.provider,
+        "scenario": task.scenario,
+        "to_status": task.status,
+    }
+    if previous is not None:
+        facts["from_status"] = previous
+    if task.status == "failed":
+        # _finish resolves untrusted callback codes against ERRORS first.
+        facts["error_code"] = task.error_code
+    append_audit(session, context_for(session), action, task.id, facts)
+
+
 def _enqueue(session: Session, task: RpaTask) -> None:
     session.add(
         RpaExecutionLog(
@@ -334,6 +352,7 @@ def submit(session: Session, user_id: UUID, key: UUID, body: TaskCreate) -> RpaT
     session.add(task)
     session.flush()
     _enqueue(session, task)
+    _audit_task(session, task, "rpa_task.enqueue")
     return task
 
 
@@ -358,6 +377,7 @@ def retry(session: Session, task_id: UUID, failed_attempt_no: int) -> RpaTask:
     task.result = None
     task.duration_ms = None
     _enqueue(session, task)
+    _audit_task(session, task, "rpa_task.retry", "failed")
     return task
 
 
@@ -425,6 +445,7 @@ def claim(
         task.lease_until = now + timedelta(seconds=settings.RPA_LEASE_SECONDS)
         task.next_retry_at = None
         log.executor_id, log.device_id = executor_id, device_id
+        _audit_task(session, task, "rpa_task.dispatch", "queued")
         result.append(
             Dispatch(
                 task_id=task.id,
@@ -439,6 +460,7 @@ def claim(
 
 
 def _finish(
+    session: Session,
     task: RpaTask,
     log: RpaExecutionLog,
     now: datetime,
@@ -449,6 +471,7 @@ def _finish(
 ) -> None:
     assert task.started_at is not None
     finished = max(now, task.last_heartbeat_at or task.started_at)
+    previous = task.status
     task.status = log.status = "failed" if error else "succeeded"
     task.finished_at = log.finished_at = finished
     task.duration_ms = log.duration_ms = (finished - task.started_at) // timedelta(
@@ -461,6 +484,7 @@ def _finish(
         code = error if error in ERRORS else "RPA_EXECUTION_FAILED"
         task.error_code = log.error_code = code
         task.error_detail = log.error_detail = ERRORS[code]
+    _audit_task(session, task, "rpa_task.finish", previous)
 
 
 def recover(session: Session, now: datetime) -> int:
@@ -474,7 +498,7 @@ def recover(session: Session, now: datetime) -> int:
         # Without a running receipt the lease itself is the observable duration.
         if task.started_at is None:
             task.started_at = log.started_at = task.dispatched_at
-        _finish(task, log, now, error="RPA_LEASE_TIMEOUT")
+        _finish(session, task, log, now, error="RPA_LEASE_TIMEOUT")
 
     # An explicit Yingdao task can be queued even when the default is mock.
     if not _yingdao_ready(session, now):
@@ -484,7 +508,7 @@ def recover(session: Session, now: datetime) -> int:
             task.dispatched_at = log.dispatched_at = checked_at
             task.started_at = log.started_at = checked_at
             task.next_retry_at = None
-            _finish(task, log, checked_at, error="RPA_CONFIG_MISSING")
+            _finish(session, task, log, checked_at, error="RPA_CONFIG_MISSING")
             return 1
     return 0
 
@@ -521,12 +545,13 @@ def _success(
         try:
             path = rpa_reports.generate_report(session, task)
         except OSError, HTTPException:
-            _finish(task, log, clock(), error="RPA_WRITEBACK_FAILED")
+            _finish(session, task, log, clock(), error="RPA_WRITEBACK_FAILED")
             return
     finished = clock()
     if task.lease_until is None or finished >= task.lease_until:
         raise HTTPException(409, "执行租约已过期")
     _finish(
+        session,
         task,
         log,
         finished,
@@ -579,16 +604,19 @@ def callback(
     if body.status == "running":
         if task.status not in {"dispatched", "running"}:
             raise HTTPException(409, "只有已领取的任务可报告运行状态")
+        previous_status = task.status
         task.status = log.status = "running"
         task.started_at = log.started_at = task.started_at or now
         task.last_heartbeat_at = now
         task.lease_until = now + timedelta(seconds=settings.RPA_LEASE_SECONDS)
         log.device_id = body.device_id or log.device_id
+        if previous_status == "dispatched":
+            _audit_task(session, task, "rpa_task.start", previous_status)
     else:
         if task.status != "running":
             raise HTTPException(409, "必须先回报运行状态")
         if body.status == "failed":
-            _finish(task, log, now, error=body.error_code)
+            _finish(session, task, log, now, error=body.error_code)
         else:
             _success(session, task, log, body, clock)
         log.callback_id = body.callback_id

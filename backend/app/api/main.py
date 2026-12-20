@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app import knowledge
 from app.api.routes import (
+    audit_logs,
     comparison,
     dashboard,
     inventory,
@@ -38,6 +39,7 @@ def create_api_router() -> APIRouter:
     router.include_router(knowledge.router)
     router.include_router(support.router)
     router.include_router(dashboard.router)
+    router.include_router(audit_logs.router)
     if settings.FASTAPI_ENV == "development":
         router.include_router(private.router)
     return router

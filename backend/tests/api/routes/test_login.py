@@ -147,6 +147,7 @@ def test_reset_password(client: TestClient, db: Session) -> None:
         is_active=True,
     )
     user = create_user(session=db, user_create=user_create)
+    db.commit()
     token = generate_password_reset_token(email=email)
     data = {"new_password": new_password, "token": token}
 

@@ -1,4 +1,5 @@
 import uuid
+from argparse import Namespace
 
 import pytest
 from alembic import command
@@ -115,6 +116,7 @@ def test_upgrade_and_downgrade_preserve_users_and_items(
         with pytest.raises(IntegrityError), migration_engine.begin() as conn:
             conn.execute(text(sql))
 
+    config.cmd_opts = Namespace(x=["audit_archived=true"])
     command.downgrade(config, ROLES)
     assert not inspect(migration_engine).has_table("products")
     with migration_engine.connect() as conn:

@@ -1,23 +1,17 @@
 """Review and listing revisions on PostgreSQL, including guarded downgrades."""
 
-from uuid import uuid4
-
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, inspect
+from sqlalchemy import Connection, Engine, inspect
 from sqlalchemy.exc import DBAPIError
-from sqlmodel import Session
 
-from app import listing
-from app.models import User
 from tests.test_automation_migrations import (
     COMPARISON,
     _check_updates,
     _reject,
     _seed_comparison,
 )
-from tests.utils.utils import random_email, random_lower_string
 
 REVIEW = "b6e22dc37710"
 LISTING = "33d5ee994f09"
@@ -29,6 +23,25 @@ PRODUCTS = """INSERT INTO products
            now() - interval '2 days', now() - interval '1 day', status
     FROM (VALUES ('pending_review'), ('pending_review'), ('approved'), ('listed'), ('delisted')) p(status)"""
 PRODUCT_STATE = "SELECT id, status, created_at, updated_at FROM products"
+
+
+def seed_listing(conn: Connection) -> None:
+    """Populate the pre-audit listing schema without running modern services."""
+    conn.exec_driver_sql("""
+        WITH task AS (
+            INSERT INTO listing_tasks
+                (id, batch_id, product_id, product_ref, approved_version, platform,
+                 payload, requested_by, queued_at, created_at)
+            SELECT gen_random_uuid(), gen_random_uuid(), p.id, p.id, p.version, 'jd',
+                   jsonb_build_object('name', p.name, 'category', p.category,
+                                      'image_url', p.image_url, 'sale_price', p.sale_price::text),
+                   (SELECT id FROM "user" WHERE role = 'admin'), now(), now()
+            FROM products p WHERE p.status='approved'
+            RETURNING id, attempt_no, requested_by, queued_at
+        )
+        INSERT INTO listing_attempts (task_id, attempt_no, requested_by, queued_at)
+        SELECT id, attempt_no, requested_by, queued_at FROM task
+    """)
 
 
 def test_review_backfill_and_listing_round_trip(migration_engine: Engine) -> None:
@@ -167,21 +180,19 @@ def test_listing_constraints_and_downgrade_guards(migration_engine: Engine) -> N
     command.upgrade(config, COMPARISON)
     with migration_engine.begin() as conn:
         conn.exec_driver_sql(PRODUCTS)
+    command.upgrade(config, "a71c6d5f6cbe")
+    with migration_engine.begin() as conn:
+        conn.exec_driver_sql("""
+            INSERT INTO "user" (id, email, hashed_password, role, is_active)
+            VALUES (gen_random_uuid(), 'listing@example.com', 'disabled', 'admin', true)
+        """)
+        seed_listing(conn)
         approved = conn.exec_driver_sql(
             "SELECT id FROM products WHERE status='approved'"
         ).scalar_one()
-    command.upgrade(config, "head")
-    with Session(migration_engine) as session, session.begin():
-        user = User(email=random_email(), hashed_password=random_lower_string())
-        session.add(user)
-        tasks = listing.submit(
-            session,
-            batch_id=uuid4(),
-            product_ids=[approved],
-            platform="jd",
-            user_id=user.id,
-        )
-        assert tasks[0].approved_version == 1
+        assert conn.exec_driver_sql(
+            "SELECT product_id, approved_version FROM listing_tasks"
+        ).one() == (approved, 1)
 
     command.downgrade(config, LISTING)
     duplicate = """INSERT INTO listing_tasks

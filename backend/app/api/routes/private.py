@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, EmailStr, Field
 
 from app.api.deps import SessionDep
+from app.audit import append_audit, context_for
 from app.core.security import get_password_hash
 from app.models import User, UserPublic, UserRole
 
@@ -31,6 +32,8 @@ def create_user(user_in: PrivateUserCreate, session: SessionDep) -> Any:
     )
 
     session.add(user)
+    session.flush()
+    append_audit(session, context_for(session), "user.create", user.id, {})
     session.commit()
 
     return user

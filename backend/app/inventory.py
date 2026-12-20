@@ -13,6 +13,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import DBAPIError
 from sqlmodel import Session, col, select
 
+from app.audit import append_audit, context_for
 from app.models import (
     InventoryAlert,
     InventoryLog,
@@ -27,6 +28,12 @@ ACTIVE = ("open", "acknowledged")
 ManualKind = Literal["inbound", "count_adjustment"]
 LogKind = Literal[ManualKind, "order_created", "order_canceled"]
 AlertStatus = Literal["open", "acknowledged", "resolved"]
+_STOCK_ACTIONS = {
+    "inbound": "inventory.inbound",
+    "count_adjustment": "inventory.adjust",
+    "order_created": "inventory.order_debit",
+    "order_canceled": "inventory.order_return",
+}
 
 
 class LogPublic(BaseModel, from_attributes=True):
@@ -159,8 +166,16 @@ def set_threshold(session: Session, product_id: UUID, threshold: int) -> StockPu
     (product,) = lock_products(session, [product_id])
     now = get_datetime_utc()
     if product.low_stock_threshold != threshold:
+        previous = product.low_stock_threshold
         product.low_stock_threshold = threshold
         product.stock_updated_at = now
+        append_audit(
+            session,
+            context_for(session),
+            "inventory.threshold_change",
+            product.id,
+            {"from_threshold": previous, "to_threshold": threshold},
+        )
     return stock(product, _sync_alert(session, product, now))
 
 
@@ -181,6 +196,9 @@ def acknowledge(session: Session, alert_id: UUID, actor_id: UUID) -> AlertPublic
         alert.status = "acknowledged"
         alert.acknowledged_by = actor_id
         alert.acknowledged_at = get_datetime_utc()
+        append_audit(
+            session, context_for(session), "inventory_alert.acknowledge", alert.id, {}
+        )
     return AlertPublic.model_validate(alert)
 
 
@@ -225,7 +243,19 @@ def move_stock(
         created_at=now,
     )
     session.add(log)
-    return log, _sync_alert(session, product, now)
+    alert = _sync_alert(session, product, now)
+    facts: dict[str, object] = {
+        "inventory_log_id": log.id,
+        "quantity_before": log.quantity_before,
+        "delta": log.delta,
+        "quantity_after": log.quantity_after,
+    }
+    if log.order_id is not None:
+        facts["order_id"] = log.order_id
+    append_audit(
+        session, context_for(session), _STOCK_ACTIONS[kind], log.product_ref, facts
+    )
+    return log, alert
 
 
 def adjust(

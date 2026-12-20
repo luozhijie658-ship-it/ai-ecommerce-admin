@@ -10,6 +10,7 @@ import httpx
 from sqlmodel import Session, col, select
 
 from app import listing_adapters as adapters
+from app.audit import WORKER, append_audit
 from app.listing_adapters import ListingResult
 from app.models import RUN_TIMEOUT, ListingAttempt, ListingTask, Product, ProductStatus
 
@@ -69,8 +70,24 @@ def _lock_attempt(
     return task, attempt
 
 
+def _audit_finish(session: Session, task: ListingTask, attempt: ListingAttempt) -> None:
+    facts: dict[str, object] = {
+        "product_id": task.product_ref,
+        "attempt_no": task.attempt_no,
+        "to_status": task.status,
+        "outcome_unknown": task.outcome_unknown,
+    }
+    if attempt.error_code is not None:
+        facts["error_code"] = attempt.error_code
+    append_audit(session, WORKER, "listing_task.finish", task.id, facts)
+
+
 def _fail(
-    task: ListingTask, attempt: ListingAttempt, now: datetime, code: ErrorCode
+    session: Session,
+    task: ListingTask,
+    attempt: ListingAttempt,
+    now: datetime,
+    code: ErrorCode,
 ) -> None:
     task.status = attempt.status = "failed"
     task.outcome_unknown = attempt.outcome_unknown = code in (
@@ -81,6 +98,7 @@ def _fail(
     attempt.finished_at = now
     attempt.error_code = code
     attempt.error_message = ERRORS[code]
+    _audit_finish(session, task, attempt)
 
 
 def recover(session: Session, now: datetime) -> None:
@@ -102,7 +120,7 @@ def recover(session: Session, now: datetime) -> None:
         if current:
             task, attempt = current
             if attempt.started_at and attempt.started_at < cutoff:
-                _fail(task, attempt, now, "WORKER_TIMEOUT")
+                _fail(session, task, attempt, now, "WORKER_TIMEOUT")
 
 
 def _claim(bind: Bind, clock: Clock) -> Job | None:
@@ -198,7 +216,7 @@ def _finish(
         assert attempt.started_at is not None
         now = max(clock(), attempt.started_at)
         if now - attempt.started_at > RUN_TIMEOUT:
-            _fail(task, attempt, now, "WORKER_TIMEOUT")
+            _fail(session, task, attempt, now, "WORKER_TIMEOUT")
             return
         if result != "PRODUCT_CHANGED" and not _approved(product, task):
             result = "RESULT_UNKNOWN"
@@ -210,8 +228,21 @@ def _finish(
             product.status = ProductStatus.LISTED
             product.version += 1
             product.updated_at = now
+            append_audit(
+                session,
+                WORKER,
+                "product.list",
+                product.id,
+                {
+                    "from_status": ProductStatus.APPROVED.value,
+                    "to_status": product.status.value,
+                    "version": product.version,
+                    "listing_task_id": task.id,
+                },
+            )
+            _audit_finish(session, task, attempt)
         else:
-            _fail(task, attempt, now, result)
+            _fail(session, task, attempt, now, result)
         session.flush()
         if clock() - attempt.started_at > RUN_TIMEOUT:
             raise TimeoutError

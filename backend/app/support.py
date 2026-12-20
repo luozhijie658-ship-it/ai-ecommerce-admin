@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, col, select
 
 from app import retrieval, support_llm
+from app.audit import append_audit, context_for
 from app.core.config import settings
 from app.models import SupportMessage, SupportSession, get_datetime_utc
 from app.support_schemas import HANDOFF, MessagePublic, Question, Turn
@@ -110,6 +111,13 @@ def ask(
             )
             session.add_all([prompt, answer])
             session.flush()
+            append_audit(
+                session,
+                context_for(session),
+                "support_session.ask",
+                session_id,
+                {"turn_no": chat.last_turn, "outcome": answer.outcome},
+            )
             return Turn(
                 question=MessagePublic.model_validate(prompt),
                 answer=MessagePublic.model_validate(answer),

@@ -12,6 +12,7 @@ from sqlalchemy import Integer, String, column, literal, tuple_, values
 from sqlmodel import Session, col, select
 
 from app import reviews
+from app.audit import WORKER, append_audit, context_for
 from app.models import (
     Product,
     ProductCreate,
@@ -50,6 +51,13 @@ def create_task(session: Session, config: BaseModel, user_id: UUID) -> Selection
     )
     _reset_schedule(task, now)
     session.add(task)
+    append_audit(
+        session,
+        context_for(session),
+        "selection_task.create",
+        task.id,
+        {"enabled": task.enabled},
+    )
     return task
 
 
@@ -65,6 +73,13 @@ def update_task(session: Session, task_id: UUID, config: BaseModel) -> Selection
         task.updated_at = get_datetime_utc()
         if "enabled" in changes or "interval_minutes" in changes:
             _reset_schedule(task, task.updated_at)
+        append_audit(
+            session,
+            context_for(session),
+            "selection_task.update",
+            task.id,
+            {"enabled": task.enabled},
+        )
     return task
 
 
@@ -80,13 +95,14 @@ def _active_tasks(session: Session, task_ids: list[UUID]) -> set[UUID]:
 
 
 def _new_run(
+    session: Session,
     task: SelectionTask,
     now: datetime,
     *,
     requested_by: UUID | None = None,
     scheduled_for: datetime | None = None,
 ) -> SelectionRun:
-    return SelectionRun(
+    run = SelectionRun(
         task_id=task.id,
         provider=task.provider,
         category=task.category,
@@ -96,6 +112,15 @@ def _new_run(
         requested_by=requested_by,
         created_at=now,
     )
+    session.add(run)
+    append_audit(
+        session,
+        WORKER if scheduled_for is not None else context_for(session),
+        "selection_run.enqueue",
+        run.id,
+        {"task_id": task.id, "trigger": run.trigger},
+    )
+    return run
 
 
 def submit_manual(session: Session, task_id: UUID, user_id: UUID) -> SelectionRun:
@@ -104,9 +129,7 @@ def submit_manual(session: Session, task_id: UUID, user_id: UUID) -> SelectionRu
         raise HTTPException(status_code=409, detail="该选品任务已停用")
     if _active_tasks(session, [task.id]):
         raise HTTPException(status_code=409, detail="该任务已有未结束的执行")
-    run = _new_run(task, get_datetime_utc(), requested_by=user_id)
-    session.add(run)
-    return run
+    return _new_run(session, task, get_datetime_utc(), requested_by=user_id)
 
 
 def schedule_due(session: Session, now: datetime) -> int:
@@ -129,7 +152,7 @@ def schedule_due(session: Session, now: datetime) -> int:
         period = timedelta(minutes=task.interval_minutes)
         task.next_run_at = due + ((now - due) // period + 1) * period
         if task.id not in active:
-            session.add(_new_run(task, now, scheduled_for=due))
+            _new_run(session, task, now, scheduled_for=due)
             submitted += 1
     session.flush()
     return submitted
@@ -245,7 +268,7 @@ def import_candidate(session: Session, candidate_id: UUID, user_id: UUID) -> Pro
         raise HTTPException(
             status_code=409, detail="候选资料不符合当前商品校验规则，无法导入"
         ) from None
-    product = reviews.create_product(session, data, user_id)
+    product = reviews.create_product(session, data, user_id, candidate_id=candidate_id)
     candidate.product_id = product.id
     candidate.imported_at = get_datetime_utc()
     candidate.imported_by = user_id

@@ -33,6 +33,7 @@ from app.api.deps import (
     get_current_user,
 )
 from app.api.routes.products import _get_product
+from app.audit import append_audit, context_for
 from app.comparison import (
     ACTIVE,
     CurrentComparison,
@@ -194,10 +195,19 @@ def _ensure_idle(session: Session, product_id: UUID) -> None:
         raise HTTPException(409, "该商品已有未结束的比价")
 
 
-def _save_target(session: Session, target: ComparisonTarget) -> TargetPublic:
+def _save_target(
+    session: Session, target: ComparisonTarget, action: str
+) -> TargetPublic:
     session.add(target)
     session.flush()
     result = TargetPublic.model_validate(target, from_attributes=True)
+    append_audit(
+        session,
+        context_for(session),
+        action,
+        target.id,
+        {"product_id": target.product_id, "enabled": target.enabled},
+    )
     session.commit()
     return result
 
@@ -252,7 +262,7 @@ def create_target(
         created_at=now,
         updated_at=now,
     )
-    return _save_target(session, target)
+    return _save_target(session, target, "comparison_target.create")
 
 
 @router.patch(
@@ -270,10 +280,11 @@ def update_target(
     if target is None or target.product_id != product_id:
         raise HTTPException(404, "比价目标不存在")
     _ensure_idle(session, product_id)
-    if target.enabled != body.enabled:
-        target.enabled = body.enabled
-        target.updated_at = get_datetime_utc()
-    return _save_target(session, target)
+    if target.enabled == body.enabled:
+        return TargetPublic.model_validate(target, from_attributes=True)
+    target.enabled = body.enabled
+    target.updated_at = get_datetime_utc()
+    return _save_target(session, target, "comparison_target.update")
 
 
 @router.post("/refresh", status_code=202, dependencies=NO_INPUT)
@@ -301,6 +312,13 @@ def refresh_comparison(
     )
     session.add(run)
     result = Queued(run_id=run.id)
+    append_audit(
+        session,
+        context_for(session),
+        "comparison_run.enqueue",
+        run.id,
+        {"product_id": product_id, "target_count": count},
+    )
     session.commit()
     return result
 

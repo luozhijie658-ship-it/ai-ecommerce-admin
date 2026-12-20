@@ -22,6 +22,7 @@ from app.api.automation import (
     require_no_query,
 )
 from app.api.deps import CurrentAdmin, SessionDep, get_current_active_admin
+from app.audit import AuditContext, append_audit, client_ip, context_for
 from app.models import RpaRequestNonce, RpaToken, get_datetime_utc
 
 router = APIRouter(prefix="/tokens", dependencies=[Depends(get_current_active_admin)])
@@ -77,6 +78,7 @@ def issue_token(
 ) -> IssuedToken:
     scopes: list[str] = list(body.scopes or ("pull", "callback"))
     expires = body.expires_at
+    previous = None
     if body.rotate_token_id:
         previous = _lock_token(session, body.rotate_token_id)
         if not previous.active:
@@ -97,6 +99,17 @@ def issue_token(
         created_by=admin.id,
     )
     session.add(token)
+    session.flush()
+    if previous is None:
+        append_audit(session, context_for(session), "rpa_token.create", token.id, {})
+    else:
+        append_audit(
+            session,
+            context_for(session),
+            "rpa_token.rotate",
+            token.id,
+            {"previous_id": previous.id},
+        )
     issued = IssuedToken(**TokenInfo.model_validate(token).model_dump(), token=secret)
     session.commit()
     response.headers["Cache-Control"] = "no-store"
@@ -117,7 +130,10 @@ def list_tokens(session: SessionDep, page: Annotated[PageParams, Query()]) -> To
 
 @router.delete("/{token_id}", status_code=204, dependencies=NO_INPUT)
 def revoke_token(session: SessionDep, token_id: str) -> None:
-    _lock_token(session, token_id).active = False
+    token = _lock_token(session, token_id)
+    if token.active:
+        token.active = False
+        append_audit(session, context_for(session), "rpa_token.revoke", token.id, {})
     session.commit()
 
 
@@ -141,6 +157,7 @@ class SignedRequest:
             Depends(HTTPBearer(auto_error=False, scheme_name="RpaBearer")),
         ],
     ) -> None:
+        request.state.rpa_auth = True
         denied = HTTPException(
             401, "RPA 身份验证失败", headers={"WWW-Authenticate": "Bearer"}
         )
@@ -203,6 +220,10 @@ class SignedRequest:
             raise denied
         token.last_used_at = now
         session.commit()
+        request.state.rpa_auth = False
+        session.info["audit_context"] = AuditContext(
+            "rpa_client", ip_address=client_ip(request)
+        )
 
 
 require_pull = SignedRequest("pull")

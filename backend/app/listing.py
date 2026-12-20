@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy import tuple_
 from sqlmodel import Session, col, func, or_, select
 
+from app.audit import append_audit, context_for
 from app.core.config import settings
 from app.models import (
     ListingAttempt,
@@ -39,12 +40,20 @@ def ensure_available(
         raise HTTPException(409, "商品有在途或结果待确认的上架任务，请先核对任务")
 
 
-def _attempt(task: ListingTask, user_id: UUID) -> ListingAttempt:
-    return ListingAttempt(
+def _queue_attempt(session: Session, task: ListingTask, user_id: UUID) -> None:
+    attempt = ListingAttempt(
         task_id=task.id,
         attempt_no=task.attempt_no,
         requested_by=user_id,
         queued_at=task.queued_at,
+    )
+    session.add(attempt)
+    append_audit(
+        session,
+        context_for(session),
+        "listing_task.enqueue" if task.attempt_no == 1 else "listing_task.retry",
+        task.id,
+        {"product_id": task.product_ref, "attempt_no": task.attempt_no},
     )
 
 
@@ -132,7 +141,8 @@ def submit(
     ]
     session.add_all(tasks)
     session.flush()
-    session.add_all(_attempt(task, user_id) for task in tasks)
+    for task in tasks:
+        _queue_attempt(session, task, user_id)
     return tasks
 
 
@@ -176,5 +186,5 @@ def retry(
     task.status = "queued"
     task.outcome_unknown = False
     task.queued_at = get_datetime_utc()
-    session.add(_attempt(task, user_id))
+    _queue_attempt(session, task, user_id)
     return task

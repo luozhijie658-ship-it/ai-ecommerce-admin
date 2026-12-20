@@ -10,6 +10,7 @@ from sqlalchemy import Connection, Engine
 from sqlmodel import Session, col, select
 
 from app import comparison, listing_worker, providers, rpa_worker, selection
+from app.audit import WORKER, append_audit
 from app.core.db import engine
 from app.models import (
     RUN_TIMEOUT,
@@ -27,7 +28,40 @@ TIMEOUT_ERROR = "执行超过 5 分钟，请重新提交"
 logger = logging.getLogger(__name__)
 
 
-def _fail(run: Run, now: datetime, reason: str) -> None:
+def _audit_finish(session: Session, run: Run) -> None:
+    if isinstance(run, ComparisonRun):
+        append_audit(
+            session,
+            WORKER,
+            "comparison_run.finish",
+            run.id,
+            {
+                "product_id": run.product_id,
+                "to_status": run.status,
+                "target_count": run.target_count,
+                "quoted_count": run.quoted_count,
+                "failed_count": run.failed_count,
+            },
+        )
+    else:
+        append_audit(
+            session,
+            WORKER,
+            "selection_run.finish",
+            run.id,
+            {
+                "task_id": run.task_id,
+                "trigger": run.trigger,
+                "to_status": run.status,
+                "fetched_count": run.fetched_count,
+                "inserted_count": run.inserted_count,
+                "duplicate_count": run.duplicate_count,
+                "invalid_count": run.invalid_count,
+            },
+        )
+
+
+def _fail(session: Session, run: Run, now: datetime, reason: str) -> None:
     run.status = "failed"
     run.finished_at = now
     run.error = reason
@@ -36,6 +70,7 @@ def _fail(run: Run, now: datetime, reason: str) -> None:
         run.failed_count = run.target_count
     else:
         run.inserted_count = run.duplicate_count = 0
+    _audit_finish(session, run)
 
 
 def _recover[T: (SelectionRun, ComparisonRun)](
@@ -47,7 +82,7 @@ def _recover[T: (SelectionRun, ComparisonRun)](
         .with_for_update(skip_locked=True)
     )
     for run in expired:
-        _fail(run, now, TIMEOUT_ERROR)
+        _fail(session, run, now, TIMEOUT_ERROR)
 
 
 def _claim[T: (SelectionRun, ComparisonRun)](
@@ -109,6 +144,7 @@ def _select_products(bind: Bind, job: SelectionRun, clock: Clock) -> None:
         run.finished_at = clock()
         _check_deadline(run, run.finished_at)
         run.status = "succeeded"
+        _audit_finish(session, run)
 
 
 def _store_prices(
@@ -148,6 +184,7 @@ def _compare_prices(bind: Bind, job: ComparisonRun, clock: Clock) -> None:
         _store_prices(session, run, snapshots)
         run.finished_at = clock()
         _check_deadline(run, run.finished_at)
+        _audit_finish(session, run)
 
 
 def _execute(bind: Bind, job: Run, clock: Clock) -> None:
@@ -179,12 +216,23 @@ def _execute(bind: Bind, job: Run, clock: Clock) -> None:
         if isinstance(run, SelectionRun) and isinstance(job, SelectionRun):
             run.fetched_count = job.fetched_count
             run.invalid_count = job.invalid_count
-        _fail(run, now, reason)
+        _fail(session, run, now, reason)
 
 
 def run_once(bind: Bind = engine, *, clock: Clock = get_datetime_utc) -> int:
     """Recover, schedule and process at most one job per queue, oldest first."""
     with Session(bind) as session, session.begin():
+        # Fail before a claim can commit or an external publish can start.
+        if (
+            not session.connection()
+            .exec_driver_sql(
+                "SELECT has_table_privilege(to_regclass('audit_logs'), 'INSERT')"
+            )
+            .scalar_one()
+        ):
+            raise RuntimeError(
+                "Run alembic upgrade head and grant INSERT on audit_logs"
+            )
         now = clock()
         _recover(session, SelectionRun, now)
         _recover(session, ComparisonRun, now)

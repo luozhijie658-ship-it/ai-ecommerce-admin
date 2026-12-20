@@ -81,6 +81,7 @@ def test_get_existing_user_as_admin(
     password = random_lower_string()
     user_in = UserCreate(email=username, password=password)
     user = crud.create_user(session=db, user_create=user_in)
+    db.commit()
     user_id = user.id
     r = client.get(
         f"{settings.API_V1_STR}/users/{user_id}",
@@ -109,6 +110,7 @@ def test_get_existing_user_current_user(client: TestClient, db: Session) -> None
     password = random_lower_string()
     user_in = UserCreate(email=username, password=password)
     user = crud.create_user(session=db, user_create=user_in)
+    db.commit()
     user_id = user.id
 
     headers = user_authentication_headers(
@@ -162,6 +164,7 @@ def test_create_user_existing_username(
     password = random_lower_string()
     user_in = UserCreate(email=username, password=password)
     crud.create_user(session=db, user_create=user_in)
+    db.commit()
     data = {"email": username, "password": password}
     r = client.post(
         f"{settings.API_V1_STR}/users/",
@@ -194,11 +197,13 @@ def test_retrieve_users(
     password = random_lower_string()
     user_in = UserCreate(email=username, password=password)
     crud.create_user(session=db, user_create=user_in)
+    db.commit()
 
     username2 = random_email()
     password2 = random_lower_string()
     user_in2 = UserCreate(email=username2, password=password2)
     crud.create_user(session=db, user_create=user_in2)
+    db.commit()
 
     r = client.get(f"{settings.API_V1_STR}/users/", headers=superuser_token_headers)
     all_users = r.json()
@@ -318,6 +323,7 @@ def test_update_user_me_email_exists(
     password = random_lower_string()
     user_in = UserCreate(email=username, password=password)
     user = crud.create_user(session=db, user_create=user_in)
+    db.commit()
 
     data = {"email": user.email}
     r = client.patch(
@@ -483,6 +489,7 @@ def test_admins_cannot_remove_each_other_concurrently(
                 role=UserRole.ADMIN,
             )
             admin = crud.create_user(session=session, user_create=data)
+            session.commit()
             headers = user_authentication_headers(
                 client=client, email=data.email, password=data.password
             )
@@ -520,6 +527,7 @@ def test_update_user(
     password = random_lower_string()
     user_in = UserCreate(email=username, password=password)
     user = crud.create_user(session=db, user_create=user_in)
+    db.commit()
 
     data = {"full_name": "Updated_full_name"}
     r = client.patch(
@@ -559,11 +567,13 @@ def test_update_user_email_exists(
     password = random_lower_string()
     user_in = UserCreate(email=username, password=password)
     user = crud.create_user(session=db, user_create=user_in)
+    db.commit()
 
     username2 = random_email()
     password2 = random_lower_string()
     user_in2 = UserCreate(email=username2, password=password2)
     user2 = crud.create_user(session=db, user_create=user_in2)
+    db.commit()
 
     data = {"email": user2.email}
     r = client.patch(
@@ -580,6 +590,7 @@ def test_delete_user_me(client: TestClient, db: Session) -> None:
     password = random_lower_string()
     user_in = UserCreate(email=username, password=password)
     user = crud.create_user(session=db, user_create=user_in)
+    db.commit()
     user_id = user.id
 
     headers = user_authentication_headers(
@@ -625,6 +636,7 @@ def test_admin_can_delete_another_user(
     password = random_lower_string()
     user_in = UserCreate(email=username, password=password)
     user = crud.create_user(session=db, user_create=user_in)
+    db.commit()
     user_id = user.id
     r = client.delete(
         f"{settings.API_V1_STR}/users/{user_id}",
@@ -668,6 +680,7 @@ def test_delete_user_without_privileges(
     password = random_lower_string()
     user_in = UserCreate(email=username, password=password)
     user = crud.create_user(session=db, user_create=user_in)
+    db.commit()
 
     r = client.delete(
         f"{settings.API_V1_STR}/users/{user.id}",

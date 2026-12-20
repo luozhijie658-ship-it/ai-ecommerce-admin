@@ -3,15 +3,20 @@ import secrets
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock
+from uuid import UUID
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import SecretStr
+from sqlmodel import Session, select
 
 from app import product_images
+from app.api.routes import products
+from app.audit import AuditError
 from app.core.config import settings
+from app.models import AuditLog
 
 GENERATE = f"{settings.API_V1_STR}/products/generate-image"
 PRODUCT = {"name": "白瓷马克杯", "category": "杯具"}
@@ -63,6 +68,7 @@ def test_invalid_prompt(
 @pytest.mark.parametrize("field", ["inlineData", "inline_data"])
 def test_generate_and_preview_product_image(
     client: TestClient,
+    db: Session,
     superuser_token_headers: dict[str, str],
     normal_user_token_headers: dict[str, str],
     gemini: Mock,
@@ -95,6 +101,11 @@ def test_generate_and_preview_product_image(
 
     url = response.json()["image_url"]
     assert url.startswith(f"{client.base_url}/media/products/")
+    image_id = UUID(Path(url).stem)
+    audit = db.exec(select(AuditLog).where(AuditLog.resource_id == image_id)).one()
+    assert audit.action == "product_image.generate"
+    assert audit.actor_role == ("operator" if field == "inline_data" else "admin")
+    assert audit.detail_json == {"source": "user"}
     preview = client.get(url)
     assert preview.status_code == 200
     assert preview.headers["content-type"] == "image/webp"
@@ -102,6 +113,24 @@ def test_generate_and_preview_product_image(
     with Image.open(BytesIO(preview.content)) as image:
         assert image.format == "WEBP"
         image.load()
+
+
+def test_image_audit_failure_removes_orphan(
+    client: TestClient,
+    normal_user_token_headers: dict[str, str],
+    gemini: Mock,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    png = BytesIO()
+    Image.new("RGB", (16, 16)).save(png, "PNG")
+    gemini.return_value = image_response("inlineData", png.getvalue())
+    failure = Mock(side_effect=AuditError())
+    monkeypatch.setattr(products, "append_audit", failure)
+    response = client.post(GENERATE, headers=normal_user_token_headers, json=PRODUCT)
+    failure.assert_called_once()
+    assert response.status_code == 503 and "image_url" not in response.json()
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize(

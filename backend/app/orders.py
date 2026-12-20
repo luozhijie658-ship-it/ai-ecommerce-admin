@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, col, func, or_, select
 
 from app import inventory
+from app.audit import append_audit, context_for
 from app.inventory import LogPublic
 from app.models import InventoryLog, Order, OrderItem, OrderReplay, get_datetime_utc
 
@@ -60,11 +61,32 @@ def _items(session: Session, order_id: UUID) -> Sequence[OrderItem]:
 def _get_order(session: Session, order_id: UUID, *, write: bool) -> Order:
     # A shared lock keeps the status and the ledger consistent across the detail queries.
     order = session.exec(
-        select(Order).where(Order.id == order_id).with_for_update(read=not write)
+        select(Order)
+        .where(Order.id == order_id)
+        .with_for_update(read=not write)
+        .execution_options(populate_existing=True)
     ).one_or_none()
     if order is None:
         raise HTTPException(404, "订单不存在")
     return order
+
+
+def _audit_order(
+    session: Session,
+    order: Order,
+    action: str,
+    items: Sequence[OrderItem],
+    previous: str | None = None,
+) -> None:
+    facts: dict[str, object] = {
+        "order_source": order.source,
+        "to_status": order.status,
+        "total_quantity": sum(line.quantity for line in items),
+        "version": order.version,
+    }
+    if previous is not None:
+        facts["from_status"] = previous
+    append_audit(session, context_for(session), action, order.id, facts)
 
 
 def _detail(
@@ -193,6 +215,7 @@ def create(
             actor_id=actor_id,
             now=now,
         )
+    _audit_order(session, order, "order.create", lines)
     return _detail(session, order, lines, "order_created")
 
 
@@ -210,6 +233,7 @@ def advance(
         or NEXT_STATUS.get(order.status) != status
     ):
         raise HTTPException(409, "订单状态或版本不允许此操作")
+    previous = order.status
     order.status = status
     order.updated_at = get_datetime_utc()
     order.version += 1
@@ -219,6 +243,9 @@ def advance(
         order.shipped_at = order.updated_at
     else:
         order.completed_at = order.updated_at
+    _audit_order(
+        session, order, "order.status_change", _items(session, order_id), previous
+    )
     return OrderPublic.model_validate(order)
 
 
@@ -241,7 +268,9 @@ def cancel(session: Session, order_id: UUID, actor_id: UUID) -> OrderDetail:
                 actor_id=actor_id,
                 now=now,
             )
+        previous = order.status
         order.status = "canceled"
         order.updated_at = order.canceled_at = now
         order.version += 1
+        _audit_order(session, order, "order.cancel", items, previous)
     return _detail(session, order, items, "order_canceled")

@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from sqlmodel import Session
 
 from app import rpa, rpa_auth
+from app.audit import WORKER
 from app.core.config import settings
 from app.models import get_datetime_utc
 
@@ -24,7 +25,7 @@ EXECUTOR = "offline-mock"
 
 
 def _send(bind: Bind, job: rpa.Dispatch, receipt: rpa.Callback, clock: Clock) -> None:
-    with Session(bind) as session, session.begin():
+    with Session(bind, info={"audit_context": WORKER}) as session, session.begin():
         rpa.callback(session, job.task_id, receipt, provider="mock", clock=clock)
 
 
@@ -92,14 +93,14 @@ def run_once(
     *,
     faults: Mapping[UUID, Fault] | None = None,
 ) -> int:
-    with Session(bind) as session, session.begin():
+    with Session(bind, info={"audit_context": WORKER}) as session, session.begin():
         now = clock()
         rpa_auth.cleanup_nonces(session, now)
         processed = rpa.recover(session, now)
 
     if settings.RPA_EXECUTOR != "mock":
         return processed
-    with Session(bind) as session, session.begin():
+    with Session(bind, info={"audit_context": WORKER}) as session, session.begin():
         jobs = rpa.claim(
             session, provider="mock", executor_id=EXECUTOR, limit=1, clock=clock
         )
