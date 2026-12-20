@@ -1,7 +1,9 @@
 """Check coverage and consistency on the original document before choosing a span."""
 
 import re
+import unicodedata
 from dataclasses import dataclass
+from decimal import Decimal
 
 _TIME = re.compile(r"时间|多久|几天|何时|什么时候|时效")
 _DIGITS = re.compile(r"\d+(?:\.\d+)?")
@@ -52,9 +54,104 @@ _PREDICATE = re.compile(
 )
 _SENTENCES = re.compile(r"[。！!；;\n]+")
 
+# The event before a time span can be its starting point. Only a completion
+# predicate after the span, or a deadline explicitly assigned to an event,
+# establishes when that event takes place.
+_EVENTS = frozenset(
+    {"发货", "签收", "退款", "到账", "配送", "退货", "换货", "维修", "开票"}
+)
+_EVENT = "(?:" + "|".join(sorted(_EVENTS)) + ")"
+_COMPLETION = re.compile(
+    r"^(?:以?内|之内|后|左右|前)?(?:将|即可|会|可以|可|应|须|安排|完成|进行|办理|予以|预计|正常)*"
+    rf"(?P<event>{_EVENT}|查询|查看|查物流|更新|送达|寄达|揽收)(?!后|之日起|完成后|成功后)"
+)
+_ASSIGNMENT = re.compile(
+    rf"(?P<event>{_EVENT})(?:的)?(?:时间|时效|期限|周期|用时|需要|需|将在|不超过|为)"
+    r"(?:是|为|需|需要|一般|约|最长|最迟|不超过|预计|通常|在|为期|:)*"
+    r"(?:(?:下单|付款|支付|确认)(?:成功|完成)?后)?$"
+)
+
+
+def _canonical(text: str) -> str:
+    normalized = unicodedata.normalize("NFKC", text.lower())
+    normalized = re.sub(r"邮费|配送费|快递费", "运费", normalized)
+    return re.sub(r"包邮|免邮", "免运费", normalized)
+
+
+def _deadline_for(clause: str, duration: re.Match[str]) -> str | None:
+    before = "".join(clause[: duration.start()].split())
+    after = "".join(clause[duration.end() :].split())
+    match = _COMPLETION.match(after)
+    if not match and re.fullmatch(r"(?:以内|之内|内|左右|之内完成)?", after):
+        match = _ASSIGNMENT.search(before)
+    return match["event"] if match else None
+
 
 class UncertainPolicy(Exception):
     """A relevant source vetoes the answer, including other higher-ranked hits."""
+
+
+_FREE = re.compile(
+    r"免(?:收)?运费|运费(?:全免|免收)|免费|零收费|"
+    r"(?:不|无需|不用|不再|免)(?:另行?|额外)?(?:收费|付费|收取|支付|付|收)(?:运费)?"
+)
+_PAID = re.compile(
+    r"另计|另收|另付|收费|付费|自理|自付|收取|(?:收|承担|支付)运费|需付|到付"
+)
+_FEE_AMOUNT = re.compile(rf"({_NUMBER})\s*(?:元|块钱?)")
+_QUALIFIER = re.compile(
+    rf"(?P<op>未满|不满|不足|低于|少于|满|达到)\s*(?P<limit>{_DIGITS.pattern})\s*元"
+)
+type _Bound = tuple[Decimal, bool] | None
+
+
+def _freight_consistency(clauses: list[str]) -> None:
+    """Only an explicit complementary condition separates two freight rates."""
+    # A paid rate without an amount can agree with any positive rate.
+    rates: dict[_Bound, Decimal | str] = {}
+    bound: _Bound = None
+    for clause in clauses:
+        condition = _QUALIFIER.search(clause)
+        if condition:
+            bound = Decimal(condition["limit"]), condition["op"] in {"满", "达到"}
+            clause = clause[: condition.start()] + clause[condition.end() :]
+        elif re.match(r"否则|其余|其他情况", clause) and bound is not None:
+            bound = bound[0], not bound[1]
+        elif bound in rates:
+            bound = None
+
+        # Remove negated free expressions first, then consume free predicates
+        # before checking for a charge (免收运费 contains 收运费).
+        clause = re.sub(r"不免运费|不免费", "收费", clause)
+        values: list[Decimal | str] = []
+        if _FREE.search(clause):
+            values.append(Decimal(0))
+            clause = _FREE.sub("", clause)
+        amounts = _FEE_AMOUNT.findall(clause)
+        for raw in amounts:
+            if _DIGITS.fullmatch(raw):
+                values.append(Decimal(raw))
+            else:
+                values.append(Decimal(0) if raw in {"零", "〇"} else raw)
+        # An explicit zero in “收取 0 元” is free. A separate charge in
+        # the same clause must still be checked against that zero.
+        residual = re.sub(
+            rf"(?:收取|支付|另收|另付|收费)(?:运费)?(?:为)?\s*{_FEE_AMOUNT.pattern}",
+            "",
+            clause,
+        )
+        if _PAID.search(residual):
+            values.append("paid")
+        for value in values:
+            for other, previous in rates.items():
+                if bound and other and bound[0] == other[0] and bound[1] != other[1]:
+                    continue
+                if previous == value:
+                    continue
+                if 0 in (previous, value) or "paid" not in (previous, value):
+                    raise UncertainPolicy
+            if value != "paid" or bound not in rates:
+                rates[bound] = value
 
 
 @dataclass(frozen=True)
@@ -63,25 +160,41 @@ class PolicyQuestion:
     topics: frozenset[str]
     numbers: frozenset[str]
     timed: bool
+    target: str | None
 
     @classmethod
     def parse(cls, query: str) -> PolicyQuestion:
         # Verify numbers separately. A customer's proposed deadline must not
         # remove competing commitments from the scope check.
-        subject = _DIGITS.sub(" ", _TIME.sub(" ", query.lower()))
+        query = _canonical(query)
+        subject = _DIGITS.sub(" ", _TIME.sub(" ", query))
         words = _ASK.split(_TOPIC.sub(r" \g<0> ", subject))
+        topics = _TOPIC.findall(query)
+        events = [topic for topic in topics if topic in _EVENTS]
         return cls(
             tuple(filter(None, words)),
-            frozenset(_TOPIC.findall(query)),
+            frozenset(topics),
             frozenset(_DIGITS.findall(query)),
-            bool(_TIME.search(query)),
+            bool(_TIME.search(query) or _TIME_VALUE.search(query)),
+            events[-1] if events else None,
         )
 
     def covers(self, line: str) -> bool:
         if not self.facts or line.endswith(("?", "？")):
             return False
-        if self.timed and not _TIME_VALUE.search(line):
-            return False
+        if self.timed:
+            # Do not borrow the audience from a different clause either.
+            return any(
+                self._covers_clause(clause)
+                and any(
+                    not self.target or _deadline_for(clause, duration) == self.target
+                    for duration in _TIME_VALUE.finditer(clause)
+                )
+                for clause in re.split(r"[，,]", line)
+            )
+        return self._covers_clause(line)
+
+    def _covers_clause(self, line: str) -> bool:
         if not self.numbers.issubset(_DIGITS.findall(line)):
             return False
         if not all(word in line for word in self.facts):
@@ -117,13 +230,14 @@ def _consistent(question: PolicyQuestion, snippet: str) -> None:
     # Compare only like commitments under the same condition. An eligibility
     # threshold is not a fee, and a conditional extension is not the deadline.
     seen: dict[tuple[str, str], str] = {}
+    freight: list[str] = []
 
     def record(scope: str, kind: str, value: str) -> None:
         value = "".join(value.split())
         if seen.setdefault((scope, kind), value) != value:
             raise UncertainPolicy
 
-    for sentence in _SENTENCES.split(snippet):
+    for sentence in _SENTENCES.split(_canonical(snippet)):
         if sentence.strip().endswith(("?", "？")):
             continue
         scope = ""
@@ -134,6 +248,8 @@ def _consistent(question: PolicyQuestion, snippet: str) -> None:
             topics = set(_TOPIC.findall(clause))
             if question.topics and topics and question.topics.isdisjoint(topics):
                 continue
+            if "运费" in question.topics:
+                freight.append(clause)
             condition = question.scope(clause)
             if condition or all(word in clause for word in question.facts):
                 scope = condition
@@ -145,15 +261,24 @@ def _consistent(question: PolicyQuestion, snippet: str) -> None:
             adjustment = _ADJUSTMENT.search(clause)
             values = clause[adjustment.end() :] if adjustment else clause
             for duration in _TIME_VALUE.finditer(values):
+                if not adjustment and question.target:
+                    event = _deadline_for(values, duration)
+                    # Ignore proven deadlines of other events only. A second
+                    # unattributed duration can still contradict this one.
+                    if event is not None and event != question.target:
+                        continue
                 record(scope, "time", duration[0])
                 if not polarity and topics and not _LIMIT.search(clause):
                     record(scope, "permission", "allow")
             for amount in _QUANTITY.finditer(_TIME_VALUE.sub(" ", values)):
+                if "运费" in question.topics and _FEE_AMOUNT.fullmatch(amount["value"]):
+                    continue
                 record(
                     scope,
                     "threshold" if amount["threshold"] else "amount",
                     amount["value"],
                 )
+    _freight_consistency(freight)
 
 
 def policy_span(
@@ -169,7 +294,7 @@ def policy_span(
     competing = False
     unclassified = False
     for index, (start, end) in enumerate(spans):
-        paragraph = body[start:end].lower()
+        paragraph = _canonical(body[start:end])
         if any(question.covers(s.strip()) for s in _SENTENCES.split(paragraph)):
             covered.add(index)
             related.add(index)
@@ -181,8 +306,14 @@ def policy_span(
         restriction = _LIMIT.search(paragraph) or any(
             m["deny"] for m in _POLARITY.finditer(paragraph)
         )
+        freight = "运费" in question.topics and bool(
+            _FREE.search(paragraph)
+            or _PAID.search(paragraph)
+            or _FEE_AMOUNT.search(paragraph)
+        )
         if (
             same_topic
+            or freight
             or restriction
             or (
                 not topics
@@ -190,11 +321,15 @@ def policy_span(
             )
         ):
             related.add(index)
-            if same_topic and (
-                restriction
-                or _POLARITY.search(paragraph)
-                or _TIME_VALUE.search(paragraph)
-                or _QUANTITY.search(paragraph)
+            if (
+                freight
+                or same_topic
+                and (
+                    restriction
+                    or _POLARITY.search(paragraph)
+                    or _TIME_VALUE.search(paragraph)
+                    or _QUANTITY.search(paragraph)
+                )
             ):
                 competing = True
         elif not topics and question.topics:

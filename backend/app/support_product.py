@@ -1,6 +1,7 @@
 """Product questions have a closed set of answerable fields and one exact subject."""
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -39,9 +40,39 @@ _COMMERCIAL = re.compile(
     r"inventory|availability|available|sold out|out of stock|discount|costs?\b",
     re.I,
 )
-_QUOTED_VALUE = re.compile(r"\d+(?:\.\d+)?\s*(?:元|块钱?|[件个台只套箱瓶])")
-_NON_PRODUCT_AMOUNT = re.compile(
-    r"运费|邮费|配送费|退款|保费|赔付|赔偿|补贴|手续费|满减"
+_NUMERAL = r"(?:\d+(?:\.\d+)?|[零〇一二三四五六七八九十百千万两]+)"
+_AMOUNT = rf"{_NUMERAL}(?:元|圆|块钱?)"
+_MONEY = re.compile(_AMOUNT)
+_CURRENCY = re.compile(
+    r"人民币|美元|欧元|港币|日元|(?:CNY|RMB|USD|EUR|HKD)\d|\d(?:CNY|RMB|USD|EUR|HKD)",
+    re.I,
+)
+_UNIT = r"(?:[件台只套箱瓶包双支份盒册张]|个(?!工作日|月|小时))"
+_UNIT_FACT = re.compile(
+    rf"每{_UNIT}(?:约|仅|为)?{_NUMERAL}|{_NUMERAL}(?:元|圆|块钱?)?{_UNIT}"
+)
+_POLICY_FEES = frozenset(
+    {
+        "运费",
+        "邮费",
+        "配送费",
+        "快递费",
+        "退款",
+        "保费",
+        "赔付",
+        "赔偿",
+        "补贴",
+        "手续费",
+        "满减",
+    }
+)
+_FEE_NAME = "(?:" + "|".join(sorted(_POLICY_FEES)) + ")"
+# Only exempt the exact amount governed by a fee or a qualifying threshold.
+# A mention of postage elsewhere never licenses a separate price or quantity.
+_POLICY_AMOUNT = re.compile(
+    rf"(?<!含){_FEE_NAME}(?:为|是|共|收取|需支付|每单|按|合计|:)?{_AMOUNT}|"
+    rf"(?:收取|支付|另收|承担|加收){_AMOUNT}的?{_FEE_NAME}|"
+    rf"(?:满|达到|超过|不足|低于|少于){_AMOUNT}"
 )
 
 
@@ -49,16 +80,30 @@ def product_intent(query: str) -> bool:
     return bool(_FIELD.search(query) or _COMMERCIAL.search(query))
 
 
-def contains_product_claim(body: str) -> bool:
-    """Independent evidence gate, including when the question omits the field."""
-    for sentence in re.split(r"[，,。！!；;\n]+", body):
-        if _COMMERCIAL.search(sentence) or any(
-            m.lastgroup != "public" or "架" in m[0] for m in _FIELD.finditer(sentence)
-        ):
-            return True
-        if _QUOTED_VALUE.search(sentence) and not _NON_PRODUCT_AMOUNT.search(sentence):
-            return True
-    return False
+def contains_product_claim(body: str, topics: frozenset[str] = frozenset()) -> bool:
+    """Inspect a normalized copy. Never rewrite either the answer or the citation."""
+    normalized = unicodedata.normalize("NFKC", body)
+    if any(unicodedata.category(c) == "Sc" for c in normalized):
+        return True
+    # Only letters and numbers carry meaning here. Even punctuation inside
+    # a keyword or between a number and its unit must not defeat detection.
+    compact = "".join(c for c in normalized if c.isalnum())
+    if (
+        _COMMERCIAL.search(normalized)
+        or _COMMERCIAL.search(compact)
+        or _CURRENCY.search(compact)
+    ):
+        return True
+    if any(m.lastgroup != "public" or "架" in m[0] for m in _FIELD.finditer(compact)):
+        return True
+    if _UNIT_FACT.search(compact):
+        return True
+    if not topics.isdisjoint(_POLICY_FEES):
+        # Prove the fee relationship before stripping punctuation. Otherwise
+        # adjacent but independent facts would collapse into one fee.
+        unbound = _POLICY_AMOUNT.sub(" ", "".join(normalized.split()))
+        compact = "".join(c for c in unbound if c.isalnum())
+    return bool(_MONEY.search(compact))
 
 
 # These are whole grammatical tokens, never characters to delete from a name.

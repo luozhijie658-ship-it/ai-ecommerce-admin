@@ -283,3 +283,111 @@ def test_unknown_catalog_intent_cannot_fall_through_to_faq(
                 handoff(response)
         finally:
             delete(client, admin, doc)
+
+
+@pytest.fixture(scope="module")
+def material_cup(
+    client: TestClient, superuser_token_headers: Headers
+) -> tuple[str, str]:
+    admin = superuser_token_headers
+    name = "云纹白瓷马克杯"
+    pid = create_product(client, admin, name=name, sale_price="32.50")["id"]
+    approve_product(client, admin, pid)
+    client.patch(
+        PRODUCTS + pid + "/status", headers=admin, json={"status": "listed"}
+    ).raise_for_status()
+    inbound(client, admin, pid, 7)
+    return name, pid
+
+
+@pytest.mark.parametrize(
+    ("topic", "claim"),
+    [
+        ("材质", "每只 99 元，运费另计。"),
+        ("材质", "每只 99 元（运费另计）。"),
+        ("材质", "每只 99 元（含运费）。"),
+        ("材质", "每只 99.50 元(含运费)。"),
+        ("材质", "每只 99 元——运费另计。"),
+        ("材质", "每只 99 元/运费另计。"),
+        ("材质", "每只 99 元、含运费。"),
+        ("材质", "每只 ９９／元 【含邮费】。"),
+        ("材质", "每只 USD 19.90（含运费）。"),
+        ("材质", "每只 99.00（含运费）。"),
+        ("包装", "每只 99 元（运费 8 元）。"),
+        ("包装", "每只 99 元含运费。"),
+        ("包装", "可发 50 件（运费另计）。"),
+        ("包装", "可发 50／件（包邮）。"),
+        ("包装", "可发五十件，免邮。"),
+        ("包装", "支持直接下—单。"),
+        ("材质", "本款支持直接下单！"),
+    ],
+)
+def test_dynamic_faq_claim_invalidates_the_whole_turn(
+    client: TestClient,
+    superuser_token_headers: Headers,
+    material_cup: tuple[str, str],
+    topic: str,
+    claim: str,
+) -> None:
+    admin = superuser_token_headers
+    name, _ = material_cup
+    title = name + topic
+    body = title + ("为白瓷。" if topic == "材质" else "采用纸盒。") + claim
+    doc = create(client, admin, kind="faq", title=title, body=body)
+    url = chat(client, admin)
+    try:
+        with patch.object(support_llm, "select_ids") as upstream:
+            handoff(ask(client, admin, url, f"{title}是什么？"))
+            handoff(ask(client, admin, url, f"{name}的售价和{title}是什么？"))
+            upstream.assert_not_called()
+    finally:
+        delete(client, admin, doc)
+
+
+def test_postage_cannot_absorb_an_adjacent_unit_price(
+    client: TestClient,
+    superuser_token_headers: Headers,
+    material_cup: tuple[str, str],
+) -> None:
+    admin = superuser_token_headers
+    name, _ = material_cup
+    doc = create(
+        client,
+        admin,
+        kind="faq",
+        title=name + "运费",
+        body=name + "不含运费，99 元/只。",
+    )
+    try:
+        handoff(ask(client, admin, chat(client, admin), name + "运费？"))
+    finally:
+        delete(client, admin, doc)
+
+
+def test_clean_material_faq_and_live_price_use_distinct_sources(
+    client: TestClient,
+    superuser_token_headers: Headers,
+    material_cup: tuple[str, str],
+) -> None:
+    admin = superuser_token_headers
+    name, pid = material_cup
+    title = name + "材质"
+    doc = create(client, admin, kind="faq", title=title, body=title + "为白瓷。")
+    try:
+        question = f"{name}的售价和{title}是什么？"
+        answer = ask(client, admin, chat(client, admin), question).json()["answer"]
+        assert answer["outcome"] == "answered"
+        assert set(answer["content"].splitlines()) == {
+            doc["body"],
+            f"{name}售价 32.50，可售库存 7 件，状态已上架。",
+        }
+        assert len(answer["citations"]) == 2
+        sources = {c["source_type"]: c for c in answer["citations"]}
+        assert sources["faq"]["document_id"] == doc["id"]
+        assert sources["faq"]["snippet"] == doc["body"]
+        assert sources["product"]["product_id"] == pid
+        assert sources["product"]["snippet"] == (
+            f"name={name}，category=杯具，sale_price=32.50，available_stock=7，status=listed"
+        )
+    finally:
+        delete(client, admin, doc)

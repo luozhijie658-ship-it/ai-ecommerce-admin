@@ -99,3 +99,88 @@ def test_invalid_or_conflicting_policies_skip_model(
     finally:
         for doc in docs:
             delete(client, admin, doc)
+
+
+FEE = "普通订单运费"
+
+
+@pytest.mark.parametrize(
+    ("question", "body", "answered"),
+    [
+        (FEE, "普通订单免运费。普通订单收取 10 元运费。", False),
+        (FEE, "普通订单免运费。普通订单运费为 8 元。", False),
+        (FEE, "普通订单收取 10 元运费。普通订单包邮。", False),
+        (FEE, "普通订单免邮。普通订单运费 5 元。", False),
+        (FEE, "普通订单运费为 8 元，普通订单邮费 10 元。", False),
+        (FEE, "普通订单包邮，普通订单另收运费。", False),
+        (FEE, "普通订单运费免费。\n\n普通订单运费按重量收费。", False),
+        (FEE, "普通订单运费零收费。普通订单收取运费。", False),
+        (FEE, "普通订单运费为 0 元。普通订单运费需要收费。", False),
+        (FEE, "普通订单运费为 8 元。普通订单运费不收费。", False),
+        (FEE, "普通订单运费无需付费，普通订单运费为 6 元。", False),
+        (FEE, "普通订单满 99 元免运费。普通订单运费 8 元。", False),
+        (FEE, "普通订单运费为 0 元（另收运费）。", False),
+        (FEE, "普通订单运费为 8 元。", True),
+        (FEE, "普通订单免运费。", True),
+        (FEE, "普通订单包邮。", True),
+        (FEE, "普通订单免运费，即运费为 0.00 元。", True),
+        (FEE, "普通订单收取 10 元运费。", True),
+        (FEE, "普通订单收取 0 元运费。", True),
+        (FEE, "普通订单运费为 9 元。普通订单收取 9.00 元运费。", True),
+        (FEE, "普通订单满 99 元免运费，未满 99 元收取运费 8 元。", True),
+        (WHEN, "普通订单发货后 24 小时可查物流。", False),
+        (WHEN, "普通订单发货后 24 小时内可查询物流信息。", False),
+        (WHEN, "普通订单发货 24 小时后可查询物流。", False),
+        (WHEN, "普通订单只允许取消，预售订单 24 小时内发货。", False),
+        (WHEN, "普通订单发货时间为 18 小时或 48 小时。", False),
+        (WHEN, "普通订单自发货之日起 3 天内送达。", False),
+        (WHEN, "普通订单发货完成后 48 小时内签收。", False),
+        (WHEN, "普通订单发货时间以通知为准，物流将在 12 小时内更新。", False),
+        (WHEN, "普通订单发货后，物流信息会在 24 小时内更新。", False),
+        ("普通订单签收时间", "普通订单签收后 7 天内可以申请退款。", False),
+        ("普通订单退款时间", "普通订单退款后 3 个工作日内到账。", False),
+        (WHEN, "普通订单将在付款后 24 小时内发货。", True),
+        (WHEN, "普通订单发货时效为 48 小时。", True),
+        (WHEN, "普通订单付款后 48 小时内发货。发货后 12 小时内可查询物流信息。", True),
+        ("普通订单签收时间", "普通订单发货后 3 天内签收。", True),
+        ("普通订单退款时间", "普通订单签收后 3 个工作日内退款。", True),
+    ],
+)
+def test_shipping_fees_and_event_deadlines(
+    client: TestClient,
+    superuser_token_headers: Headers,
+    question: str,
+    body: str,
+    answered: bool,
+) -> None:
+    admin = superuser_token_headers
+    doc = create(client, admin, title=question, body=body)
+    try:
+        url = chat(client, admin)
+        prompt = question + ("是多少？" if question == FEE else "？")
+        if not answered:
+            with patch.object(support_llm, "select_ids") as upstream:
+                handoff(ask(client, admin, url, prompt))
+                upstream.assert_not_called()
+            return
+        answer = ask(client, admin, url, prompt).json()["answer"]
+        assert answer["outcome"] == "answered" and answer["content"] == body
+        (citation,) = answer["citations"]
+        assert citation["document_id"] == doc["id"] and citation["snippet"] == body
+    finally:
+        delete(client, admin, doc)
+
+
+def test_free_shipping_in_another_document_vetoes_a_charge(
+    client: TestClient, superuser_token_headers: Headers
+) -> None:
+    admin = superuser_token_headers
+    docs = [
+        create(client, admin, title=FEE, body="普通订单运费为 8 元。"),
+        create(client, admin, title=FEE, kind="faq", body="所有订单包邮。"),
+    ]
+    try:
+        handoff(ask(client, admin, chat(client, admin), FEE + "是多少？"))
+    finally:
+        for doc in docs:
+            delete(client, admin, doc)

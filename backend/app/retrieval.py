@@ -138,7 +138,8 @@ def document_hits(session: Session, query: str) -> list[Evidence]:
             _UNSAFE.search(doc.title)
             or _UNSAFE.search(snippet)
             or HANDOFF in snippet
-            or contains_product_claim(doc.title + "\n" + snippet)
+            or contains_product_claim(doc.title, question.topics)
+            or contains_product_claim(snippet, question.topics)
         ):
             return []
         citation = DocumentCitation(
