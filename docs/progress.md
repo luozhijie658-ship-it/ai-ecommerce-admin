@@ -1,6 +1,13 @@
 # 模块 0 至 10 进度清单
 
-**[模块 10 后端已交付](#模块-10-后端实测)，待前端接入与独立验收。** 模块 8、9 已通过第五轮独立验收。沿用[收官基线](#收官基线)，主机直启仍有 [1 个静态资源 P1](#静态资源-p1-关闭方案)。以下旧版部署和测试记录按当时版本保留。
+**模块 0～10 已全部交付。** 以 `50f9706` 为基线，[679 项 pytest](#模块-10-后端实测) 和 [106 项 Playwright](#模块-10-前端实测) 共 785 项全部通过。[静态资源 P1 已关闭](#静态资源双路径复验)。下文保留各阶段的原始基线、方案及测试记录。
+
+| 最终验收项 | 关闭依据 |
+| --- | --- |
+| P0-01 应用凭据与端口 | 本机独立轮换签名密钥和初始管理员口令，同步已有账号的 Argon2id 哈希。重建 API 与 worker 后，管理员登录、令牌校验和健康检查通过。开发后端仅发布到 `127.0.0.1:8000`。 |
+| P1-01 交付文档 | [README](../README.md) 和[三分钟演示](demo-script.md)已同步审计页面、CSV 导出、静态资源复验和全量测试结果。 |
+| P1-02 Watch 排除 | [后端同步规则](../compose.override.yml)显式排除 `app/frontend`。Windows 下跳过 `app` 目录整体复制，保留普通子文件同步，详见[隔离复验](#静态资源双路径复验)。 |
+| P1-03 前端行尾 | [Git 属性](../.gitattributes)规定 `frontend/src` 与 `frontend/tests` 使用 LF，直接执行 `biome check src tests` 通过。 |
 
 [模块 8 · AI 智能客服](#智能客服开发顺序)和[模块 9 · 经营数据看板](#看板开发顺序)已完成[后端隔离库验证](#模块-89-后端验证)和[前端联调](#模块-89-前端验证)。当前 Alembic head 为 `a71c6d5f6cbe`。
 
@@ -12,7 +19,7 @@
 
 ### 前端验证记录
 
-> 下方历次 `--outDir dist` 仅为历史测试记录。整站构建应使用默认输出目录 `backend/app/frontend/`。防止路径被覆盖的措施及双环境复验仍待实施，见 [P1 关闭方案](#静态资源-p1-关闭方案)。
+> 下方历次 `--outDir dist` 仅为历史测试记录。整站构建应使用默认输出目录 `backend/app/frontend/`。构建路径保护已生效，见[静态资源双路径复验](#静态资源双路径复验)。
 
 #### 模块 8、9 前端验证
 
@@ -391,7 +398,7 @@ docker compose up -d --build --wait backend worker
 
 ## 模块 10 · 全局审计日志、README 与面试演示
 
-**角色 2 后端已实现。** 依据 [schema.md](schema.md#模块-10--全局审计日志) 与 [api.md](api.md#模块-10--全局审计日志) 的设计落地，实测结果见[下节](#模块-10-后端实测)。下文收官基线、设计与验收计划保留供对照。
+**审计接口与页面均已交付。** 依据 [schema.md](schema.md#模块-10--全局审计日志) 与 [api.md](api.md#模块-10--全局审计日志) 的设计落地，见[后端实测](#模块-10-后端实测)和[前端实测](#模块-10-前端实测)。下文收官基线、设计与验收计划保留供对照。
 
 | 交付项 | 设计结论 | 通过条件 |
 | --- | --- | --- |
@@ -413,7 +420,7 @@ docker compose up -d --build --wait backend worker
 | 后端验收 | 独立临时 PostgreSQL 上全量 `pytest -q` **679 通过、0 失败、0 跳过**，含仓库内 31 项固定问答，1 条 AnyIO 关于 pytest 10 的弃用告警。`ruff check app tests`、`ruff format --check app tests`、`mypy app tests`、`ty check app` 均通过。 |
 | 运行与材料 | 本机重建共享镜像、重建 API 与 worker，8000 端口健康检查返回 true，OpenAPI 仅有两个审计 GET。按 [README](../README.md#docker-快速启动) 另用独立 Compose 项目、新数据卷、已构建镜像验证初始化与启动，取消宿主机端口映射以避冲突。在容器内通过 HTTP 复核[三分钟脚本](demo-script.md)的模拟选品、比价、驳回重提、自动上架、影刀报表、库存 7 → 5 → 7、付款及取消后有效 GMV 53.80 → 0.00、有据回答和转人工。运营两次 403，管理员按六项条件导出与列表相符，确认 3 条订单及 2 条关联库存事件。隔离项目已清理。 |
 
-**P1 仍开放。** [后端托管](../backend/app/static_site.py)限定 `backend/app/frontend/`，生产启动验证入口与直接引用，开发缺包告警，缺失脚本返回 404。[托管用例](../backend/tests/test_static_site.py)覆盖缓存策略和路径隔离。实测本机 Docker 的 `/support/documents` 返回入口并设置 `no-cache`，入口直接引用的 JS、CSS 均为 200 且带哈希的资源长缓存。当前 [HTML 模板](../frontend/index.html) 引用缺失的 `/vite.svg`，实际返回 404，生产校验会阻断启动。请角色 3 修正该引用并处理 Vite 构建保护、客户端与审计页。Compose Watch 排除项、主机与无缓存镜像双路径、双角色浏览器验收和现场计时尚未完成。本轮未复测真实上游或历史 86 题全包。
+**后端阶段记录（已在[前端复验](#静态资源双路径复验)关闭）。** [后端托管](../backend/app/static_site.py)限定 `backend/app/frontend/`，生产启动验证入口与直接引用，开发缺包告警，缺失脚本返回 404。[托管用例](../backend/tests/test_static_site.py)覆盖缓存策略和路径隔离。实测本机 Docker 的 `/support/documents` 返回入口并设置 `no-cache`，入口直接引用的 JS、CSS 均为 200 且带哈希的资源长缓存。当前 [HTML 模板](../frontend/index.html) 引用缺失的 `/vite.svg`，实际返回 404，生产校验会阻断启动。请角色 3 修正该引用并处理 Vite 构建保护、客户端与审计页。Compose Watch 排除项、主机与无缓存镜像双路径、双角色浏览器验收和现场计时尚未完成。本轮未复测真实上游或历史 86 题全包。
 
 #### 模块 10 后端文件清单
 
@@ -460,7 +467,7 @@ docker compose up -d --build --wait backend worker
 
 宿主 8000 已占用，直连隔离 FastAPI 使用回环端口 52051，Docker 使用 52956 映射容器 8000。每端 78/78 个 HTTP 文件与各自构建的摘要、类型相符，入口 `no-cache`，66 个 JS 和 1 个 CSS 长缓存。两端各完成双角色对 `/`、`/support`、`/support/documents`、`/audit-logs` 的 16 次直访及刷新，核对同源请求、详情、下载、390px 窄屏、健康检查、OpenAPI 和临时 WebP。两端同站点普通刷新均显示新文案和新分块，无旧引用或资源 404。本机截图与完整清单位于 `frontend/test-results/p1/`（忽略目录，未纳入版本库）。
 
-**Watch 适用范围。** Compose 5.8.1 隔离副本按现有同步规则连续两轮同步普通文件，镜像内静态文件均未被覆盖。去掉 [`.dockerignore`](../.dockerignore) 中的 `backend/app/frontend` 后可复现覆盖。单独加 `app/frontend/` 到 Watch 的 `ignore` 也能阻止覆盖。当前依赖前者，方案中的 [Compose 显式排除项](../compose.override.yml)超出本次修改范围，未写入。更换 Compose 版本或调整忽略规则后需复验。
+**Watch 复验。** `50f9706` 依赖 [`.dockerignore`](../.dockerignore) 排除静态目录。Windows 上的 Compose 5.8.1 在 `app` 下新建普通文件时还可能同步父目录，把主机静态文件复制进容器。[后端同步规则](../compose.override.yml)依次忽略 `app` 目录事件、用 `!app/*` 恢复子文件同步，再排除 `app/frontend`。在有、无 `.dockerignore` 的临时项目各复验两轮，普通文件、嵌套源码、相似目录名和脚本均正常同步，静态目录及其子目录未被覆盖。
 
 ### 收官基线
 
@@ -471,7 +478,7 @@ docker compose up -d --build --wait backend worker
 
 ### 静态资源 P1 关闭方案
 
-**当前仍开放。** [Vite 第 9～11 行](../frontend/vite.config.ts#L9-L11)默认 `outDir: "../backend/app/frontend"`、`emptyOutDir: true`。[后端第 14 行](../backend/app/main.py#L14)从 `__file__` 所在目录定位 `frontend`，[第 49 行](../backend/app/main.py#L49)用 `app.frontend("/", directory=FRONTEND_DIR)` 托管。两处默认值已指向同一目录。历史本机验证命令用 `--outDir dist` 覆盖配置，生成的新包留在 `frontend/dist`。单独重启 FastAPI 不会触发 Vite 构建。
+**以下是原始排查与方案，结果见[双路径复验](#静态资源双路径复验)。** [Vite 第 9～11 行](../frontend/vite.config.ts#L9-L11)默认 `outDir: "../backend/app/frontend"`、`emptyOutDir: true`。[后端第 14 行](../backend/app/main.py#L14)从 `__file__` 所在目录定位 `frontend`，[第 49 行](../backend/app/main.py#L49)用 `app.frontend("/", directory=FRONTEND_DIR)` 托管。两处默认值已指向同一目录。历史本机验证命令用 `--outDir dist` 覆盖配置，生成的新包留在 `frontend/dist`。单独重启 FastAPI 不会触发 Vite 构建。
 
 本机只读核对发现，托管目录的入口引用 `index-DIEnQt7f.js`，而 `frontend/dist` 引用 `index-72v0dccB.js`。检索「知识库」，旧包 23 个 JS 中 0 个命中，新包 63 个中 5 个命中。交接记录显示 Docker 内 75 个前端文件与当时干净构建一致。文件名和数量仅用于定位旧包，不作为新版本验收阈值。
 
@@ -564,7 +571,7 @@ Invoke-RestMethod 'http://localhost:8000/api/v1/utils/health-check/'
 
 - **冒烟。** 确认 backend 健康、worker 持续运行、迁移至唯一 head、健康接口返回 `true`。访问[首页](http://localhost:8000/)和 [API 文档](http://localhost:8000/docs)，使用初始管理员登录，在 Admin 创建演示运营账号。验证运营看不到审计入口且接口 403，管理员可筛选 `user.create`，核对建号记录与 CSV。结束时用 `docker compose stop worker backend mailpit db` 停止本演示环境，保留数据卷。
 - **后端。** 使用独立测试 PostgreSQL 实例和有建临时库权限的测试账号，单独配置 `DATABASE_URL` 与 `FASTAPI_ENV=development`。在 `backend/` 运行 `uv sync --frozen`、`uv run pytest -q`、`uv run ruff check app tests`、`uv run ruff format --check app tests`、`uv run mypy app tests`、`uv run ty check app`。禁止指向业务实例。
-- **前端。** 根目录 `bun install --frozen-lockfile`，在 `frontend/` 执行 `bunx tsc --noEmit -p tsconfig.json`、`bunx biome check src tests` 和[标准构建](#静态资源-p1-关闭方案)。混合行尾的检出按 LF 和 CRLF 文件分组，分别指定 `--line-ending=lf`、`--line-ending=crlf`。按[隔离回归脚本](#本机验证模块-45)运行 Chromium 全量测试，另验 FastAPI 静态托管。报告提交、环境、通过数、失败数、跳过数及未验证项。
+- **前端。** 根目录 `bun install --frozen-lockfile`，在 `frontend/` 执行 `bunx tsc --noEmit -p tsconfig.json`、`bunx biome check src tests` 和[标准构建](#静态资源-p1-关闭方案)。按[隔离回归脚本](#本机验证模块-45)运行 Chromium 全量测试，另验 FastAPI 静态托管。报告提交、环境、通过数、失败数、跳过数及未验证项。
 - **固定问答复测。** `uv run pytest -q tests/test_support_acceptance.py` 只覆盖仓库夹具 31 项。完整 86 项还需取原验收包中的 55 项输入、预期及初始化条件，复用同版隔离数据与 HTTP 回放，逐条比对答案、引用、落库和看板。缺少原始材料时只引用历史基线并明确本轮实测范围。
 
 ### 三分钟面试演示脚本规划
@@ -593,7 +600,7 @@ Invoke-RestMethod 'http://localhost:8000/api/v1/utils/health-check/'
 ### 开发顺序与验收清单
 
 - [x] **角色 1 · 设计。** 核对三份文档、表数、事务、权限、构建链和已有验收记录。约定事件字典、读接口、页面、P1 关闭条件、README 与演示分镜。
-- [x] **角色 2 · 后端。** 已完成[迁移、统一写入、两项只读接口与后端托管校验](#模块-10-后端实测)。P1 整站验收仍需前端和独立验收配合。
+- [x] **角色 2 · 后端。** 已完成[迁移、统一写入、两项只读接口与后端托管校验](#模块-10-后端实测)。整站验收见[双路径复验](#静态资源双路径复验)。
 - [x] **角色 3 · 前端。** 已重建客户端与路由树，实现[审计日志页面](api.md#审计日志页面)、Vite 构建路径校验和下载错误处理。双角色联调、全量回归及两种构建验收见[模块 10 前端实测](#模块-10-前端实测)。
 - [ ] **材料与独立验收。** 复验后补齐 `README.md`、`docs/architecture.png`、`docs/demo-script.md`。从新环境照文档启动，检查相对链接、图片、模拟标识、脱敏截图，按秒表走完演示。把新结果、提交、限制及 P1 证据回填到本清单。
 

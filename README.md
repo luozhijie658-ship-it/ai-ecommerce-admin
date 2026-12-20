@@ -2,7 +2,7 @@
 
 一笔已付款订单取消后，仓库应退几件，经营看板应扣多少钱，谁能查到操作人？这套后台面向管理员和运营。选品去重减少重复录入，比价预警和人工审核拦截错价，条件扣减防止超卖，客服按原文和实时商品数据答复。订单、库存、看板与审计共用 PostgreSQL，能按同一笔业务交叉核对。
 
-**后端验证**　[679 项 pytest 全部通过](docs/progress.md#模块-10-后端实测)，覆盖 [61 个审计动作的字段约束](backend/app/audit.py)、[管理员查询与导出](backend/tests/api/routes/test_audit_logs.py) 和 [PostgreSQL 只追加保护](backend/tests/test_audit_migrations.py)。审计页面留待前端接入。
+**模块 0～10 已全部交付**　`50f9706` 验收共通过 **785 项自动化测试**，包括 [679 项 pytest](docs/progress.md#模块-10-后端实测) 和 [106 项 Playwright](docs/progress.md#模块-10-前端实测)。管理员可在「审计日志」按订单 ID 追溯操作并导出 CSV。[静态资源 P1 已关闭](docs/progress.md#静态资源双路径复验)。
 
 **[Docker 快速启动](#docker-快速启动)** · **[180 秒演示脚本](docs/demo-script.md)** · [数据模型](docs/schema.md) · [接口与权限](docs/api.md) · [验收记录](docs/progress.md)
 
@@ -70,7 +70,7 @@ flowchart TB
 | 7 订单与库存 | 两种角色履约和盘点，管理员设阈值 | [条件扣减、取消退库](backend/tests/api/routes/test_orders.py)与[告警](backend/tests/api/routes/test_inventory.py) |
 | 8 AI 智能客服 | 管理员维护知识库，两种角色使用本人会话 | [原文与商品引用、缺证转人工](frontend/tests/support.spec.ts) |
 | 9 经营看板 | 两种角色查看团队汇总 | [有效 GMV、7 / 30 天趋势和客服指标](backend/tests/api/routes/test_dashboard.py) |
-| 10 全局审计 | 管理员查日志、导出 CSV，运营访问接口返回 403 | [后端只读接口](docs/api.md#审计接口与权限)与[业务事件对账](backend/tests/api/routes/test_product_audit.py)。审计页面待前端接入 |
+| 10 全局审计 | 管理员在「审计日志」筛选、查看详情和导出 CSV，运营无菜单且接口返回 403 | [双角色页面与导出测试](frontend/tests/audit-logs.spec.ts)、[接口权限](docs/api.md#审计接口与权限)与[业务事件对账](backend/tests/api/routes/test_product_audit.py) |
 
 ## AI 与工程取舍
 
@@ -82,13 +82,13 @@ flowchart TB
 
 **如何追责又避免泄密？** [统一审计服务](backend/app/audit.py) 按 18 类资源、61 个动作限定可写字段。业务变更与成功事件一起提交，失败和拒绝安全事件独立留痕。只记录必要的身份快照、对象 ID、受控状态与计数，排除凭据、问答原文和任意请求内容。管理员按动作、资源类型、历史邮箱、UTC 起止日期和关键词查询。CSV 导出全部匹配项，逐格防公式注入，发送前复核权限并登记行数。
 
-**四个开发角色怎样交接？** 架构设计先约定[数据不变量](docs/schema.md)和[接口权限](docs/api.md)，后端交付迁移、OpenAPI 与回归测试，前端由契约生成客户端，独立验收再对照[进度清单](docs/progress.md)复测。例如主机曾把新包输出到 `frontend/dist`，导致 FastAPI 继续提供旧页面。后端限定托管目录，前端构建保护与两种环境的整站复验仍待完成。
+**四个开发角色怎样交接？** 架构设计先约定[数据不变量](docs/schema.md)和[接口权限](docs/api.md)，后端交付迁移、OpenAPI 与回归测试，前端由契约生成客户端，独立验收再对照[进度清单](docs/progress.md)复测。例如主机曾把新包输出到 `frontend/dist`，导致 FastAPI 继续提供旧页面。统一构建与托管目录后，[本机与 Docker 复验](docs/progress.md#静态资源双路径复验)分别核对了全部 78 个文件，并用两种角色直访、刷新看板、客服和审计页面。
 
 ## Docker 快速启动
 
 在**全新隔离的开发环境**使用 PowerShell 7 与支持 `--wait` 的 Docker Compose v2，确保 5432、8000、8025、1025 端口空闲。以下步骤使用 [Compose 开发覆盖配置](compose.override.yml)。已有业务数据时，先[停写、备份并验证恢复](docs/schema.md#审计迁移与回退)。
 
-1. 在仓库根目录仅首次执行 `if (-not (Test-Path .env)) { Copy-Item .env.example .env }`。在本地配置 `PROJECT_NAME` 和初始管理员邮箱 `FIRST_SUPERUSER`。用密码管理器分别生成独立随机的 `SECRET_KEY`、`FIRST_SUPERUSER_PASSWORD`、`POSTGRES_PASSWORD`，数据库口令使用 URL 安全字符。不要提交配置或展示真实登录信息。
+1. 在仓库根目录仅首次执行 `if (-not (Test-Path .env)) { Copy-Item .env.example .env }`。在本地配置 `PROJECT_NAME` 和初始管理员邮箱 `FIRST_SUPERUSER`。用密码管理器独立生成 `SECRET_KEY`（至少 32 个随机字节）、`FIRST_SUPERUSER_PASSWORD`（至少 16 位，含大小写字母、数字与符号）和 `POSTGRES_PASSWORD`（使用 URL 安全字符）。不要提交配置或展示真实登录信息。
 2. 确认 `COMPARISON_PROVIDER`、`LISTING_PROVIDER`、`RPA_EXECUTOR` 和 `SUPPORT_LLM_PROVIDER` 均为 `mock`。新建选品任务也选 `mock`。演示无需外部密钥。
 3. 在根目录一次执行以下命令。API 与 worker 共用镜像，首次启动要显式迁移并初始化管理员。
 
@@ -99,16 +99,16 @@ docker compose up -d --wait db mailpit &&
 docker compose run --rm --no-deps backend sh -ec 'alembic upgrade head && python -m app.initial_data && alembic check && alembic current' &&
 docker compose up -d --wait backend worker &&
 docker compose ps backend worker &&
-Invoke-RestMethod 'http://localhost:8000/api/v1/utils/health-check/'
+Invoke-RestMethod 'http://127.0.0.1:8000/api/v1/utils/health-check/'
 ```
 
-**冒烟验收**　确认 Alembic 在唯一 head `5350dc1bb692`，backend 健康、worker 持续运行、健康接口返回 `true`。打开[首页](http://localhost:8000/)，以管理员登录，在「Admin」创建虚构运营账号。另开浏览器配置文件以运营身份登录，核对看板、商品库和客服。审计可在 [API 文档](http://localhost:8000/docs) 中按 `user.create` 查询并导出，运营请求两个审计 GET 均应返回 403。演示结束执行 `docker compose stop worker backend mailpit db` 保留数据卷。
+**冒烟验收**　确认 Alembic 在唯一 head `5350dc1bb692`，backend 健康、worker 持续运行、健康接口返回 `true`。打开[首页](http://127.0.0.1:8000/)，以管理员登录，在「Admin」创建虚构运营账号。进入[审计日志](http://127.0.0.1:8000/audit-logs)，按 `user.create` 查询，核对详情并导出 CSV。另开浏览器配置文件以运营身份登录，核对看板、商品库和客服。运营直访 `/audit-logs` 应提示无权限并返回看板，列表与导出接口均应返回 403。演示结束执行 `docker compose stop worker backend mailpit db` 保留数据卷。
 
 ### 接入边界与部署注意事项
 
 - 选品、比价可配置[授权数据源](backend/app/providers.py)。真实上架需在[适配器注册表](backend/app/listing_adapters.py)接入发布与查单。影刀需客户端地址、有效授权和真实执行器。模拟报表使用固定样本。客服可选配[模型服务](docs/api.md#客服模型配置)，[Gemini 生图](backend/app/product_images.py)需要单独配置。模拟结果不能证明外部联调通过。
-- 开发数据库端口仅绑定 `127.0.0.1:5432`。开发配置启用专用建号接口、API 和 worker 共用数据库账号，仅供隔离演示。生产分离迁移、API、worker 账号。审计表对 API 仅授权 `SELECT / INSERT`，worker 仅 `INSERT`。触发器拒绝修改、删除和清空，无法防御超级用户或能移除触发器的表主。保护历史邮箱、IP、备份和导出物，代理和监控应屏蔽查询串与鉴权头。
-- 主机整站启动前在 `frontend/` 执行 `bun run build`，不传 `--outDir`。FastAPI 只托管 `backend/app/frontend/`，生产启动检查入口及引用文件。纯 API 开发可无包启动。当前 [HTML 模板](frontend/index.html) 引用了缺失的 `/vite.svg`，开发模式会告警。生产模式会阻断启动，发布前需在前端移除无效引用或补齐资源并重新构建。前端更新后重建共用镜像，复验实际 8000 端口。[静态资源 P1](docs/progress.md#静态资源-p1-关闭方案) 仍需构建路径保护、Watch 隔离和本机与无缓存镜像的双角色验证。
+- 开发后端和数据库分别仅绑定 `127.0.0.1:8000` 与 `127.0.0.1:5432`。开发配置启用专用建号接口、API 和 worker 共用数据库账号，仅供隔离演示。生产分离迁移、API、worker 账号。审计表对 API 仅授权 `SELECT / INSERT`，worker 仅 `INSERT`。触发器拒绝修改、删除和清空，无法防御超级用户或能移除触发器的表主。保护历史邮箱、IP、备份和导出物，代理和监控应屏蔽查询串与鉴权头。
+- 主机整站启动前在 `frontend/` 执行 `bun run build`。[Vite](frontend/vite.config.ts) 只允许输出到 FastAPI 托管的 `backend/app/frontend/`，在清空目录前拒绝其他路径。[HTML 模板](frontend/index.html) 引用[随包发布的图标](frontend/public/assets/images/favicon.png)，生产启动会检查入口及引用文件。纯 API 开发可无包启动。Compose Watch 显式排除后端的 `app/frontend/` 目录。更新前端后，重建 API 与 worker 共用的镜像并重新创建容器，再通过 8000 端口核对页面。
 - 审计从迁移启用起记录，无历史回填。回退优先保留审计表。确需降级时按[审计归档与恢复](docs/schema.md#审计迁移与回退)核对原始备份。停写并验证原始备份可恢复后，才可由迁移账号在 `backend/` 执行 `alembic -x audit_archived=true downgrade a71c6d5f6cbe`。此操作会移除审计表，锁冲突时立即失败。重新升级后需按原 UUID 和时间恢复记录。已做公式转义的 CSV 不适用于数据库恢复。
 
 ## 回归与可复核范围
@@ -125,7 +125,7 @@ uv run mypy app tests &&
 uv run ty check app
 ```
 
-**前端**　从根目录运行，准备 Bun、Node.js、Chrome、Docker 和上一步的 Python 虚拟环境。[隔离脚本](frontend/scripts/isolated_playwright.py) 自建临时数据库、Mailpit、API、worker 和 Vite。若使用 Playwright 自带 Chromium，省略 `PLAYWRIGHT_CHANNEL` 设置。混合行尾的检出应分组执行 Biome 并分别附加 `--line-ending=lf` 或 `--line-ending=crlf`。
+**前端**　从根目录运行，准备 Bun、Node.js、Chrome、Docker 和上一步的 Python 虚拟环境。[隔离脚本](frontend/scripts/isolated_playwright.py) 自建临时数据库、Mailpit、API、worker 和 Vite。若使用 Playwright 自带 Chromium，省略 `PLAYWRIGHT_CHANNEL` 设置。`frontend/src` 和 `frontend/tests` 统一使用 LF，直接执行下方 Biome 命令即可。
 
 ```powershell
 bun install --frozen-lockfile &&
@@ -138,7 +138,7 @@ $env:PLAYWRIGHT_CHANNEL = 'chrome'
 .\.venv\Scripts\python.exe -B frontend/scripts/isolated_playwright.py
 ```
 
-**本轮后端实测**　Windows、Python 3.14.4、PostgreSQL 18.7。pytest 679 通过、0 失败、0 跳过，含仓库固定问答夹具，另有 1 条 AnyIO 对 pytest 10 的弃用提醒。Ruff 检查和格式校验、mypy、ty、Alembic 结构比对均通过。模拟订单的库存 `7 → 5 → 7`、有效 GMV `53.80 → 0.00`、3 条订单与 2 条关联库存事件均已通过 HTTP 核对。本轮未跑前端或真实上游联调。
+**最终验收（`50f9706`）**　后端 pytest 679/679、前端 Playwright 106/106，合计 785 项通过、0 失败、0 跳过。后端含仓库固定问答夹具，另有 1 条 AnyIO 对 pytest 10 的弃用提醒。Ruff 检查和格式校验、mypy、ty、Alembic 结构比对均通过。前端含 [6 项审计测试](frontend/tests/audit-logs.spec.ts)，覆盖跨页导出对账、运营访问限制与降权处理。模拟订单的库存 `7 → 5 → 7`、有效 GMV `53.80 → 0.00`、3 条订单与 2 条关联库存事件均已通过 HTTP 核对。
 
 **历史基线**　[模块 8、9 的交接记录](docs/progress.md#收官基线)对应 `c6e0168`，pytest 619/619、Chromium 100/100。固定问答在 mock 下历史回放 86/86 符合预期，含 32 次有据回答、54 次建议转人工。这个结果仅适用于固定样本。仓库可用 `uv run pytest -q tests/test_support_acceptance.py` 在 `backend/` 重跑 [31 项夹具](backend/tests/test_support_acceptance.py)，其余 55 项缺完整回放包。两组数字不可累加，真实模型与影刀联调、断网 CI 仍待验证。
 

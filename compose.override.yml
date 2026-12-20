@@ -33,7 +33,7 @@ services:
 
   backend:
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -50,6 +50,11 @@ services:
           target: /app/backend
           ignore:
             - .venv
+            # On Windows, creating a file also emits an event for app itself.
+            # Skip that directory copy while still syncing its children.
+            - app
+            - "!app/*"
+            - app/frontend
         - path: ./backend/pyproject.toml
           action: rebuild
         - path: ./frontend
