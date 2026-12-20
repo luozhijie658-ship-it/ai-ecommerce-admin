@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test"
 import type { CandidatePublic, SelectionRunPublic } from "../src/client"
-import { button, test } from "./utils/automation"
+import { approveProduct, button, test } from "./utils/automation"
 
 async function openProduct(page: Page, name: string) {
   await page.goto("/products")
@@ -89,6 +89,7 @@ test("Admins configure selection and operators run, import and list a reviewed p
   await operator.getByRole("tab", { name: "候选商品" }).click()
   const candidate = operator.getByRole("row").filter({ hasText: product })
   await expect(candidate).toContainText("已去重")
+  const imported = operator.waitForResponse((r) => r.url().endsWith("/import"))
   await button(candidate, "导入商品库").click()
   await expect(operator.getByText(/待审核.*pending_review/)).toBeVisible()
   await expect(button(candidate, "导入商品库")).toHaveCount(0)
@@ -97,10 +98,9 @@ test("Admins configure selection and operators run, import and list a reviewed p
   await expect(detail).toContainText(product)
   await expect(detail).toContainText("待审核")
 
-  const adminRow = await openProduct(page, product)
-  await button(adminRow, "审核通过").click()
-  await expect(adminRow).toContainText("已审核")
+  await approveProduct(page, (await (await imported).json()).id)
   const productRow = await openProduct(operator, product)
+  await expect(productRow).toContainText("已通过")
   await button(productRow, "上架").click()
   await button(productRow, "下架").click()
   await button(productRow, "编辑").click()

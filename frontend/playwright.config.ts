@@ -25,6 +25,7 @@ export default defineConfig({
   reporter: process.env.CI ? 'blob' : 'html',
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
+    channel: process.env.PLAYWRIGHT_CHANNEL,
     /* Base URL to use in actions like `await page.goto('/')`. */
     baseURL,
 

@@ -2,7 +2,7 @@
 
 import { type Client, type Options as Options2, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { comparisonCreateTargetData, comparisonCreateTargetErrors, comparisonCreateTargetResponses, comparisonListTargetsData, comparisonListTargetsErrors, comparisonListTargetsResponses, comparisonReadComparisonData, comparisonReadComparisonErrors, comparisonReadComparisonResponses, comparisonReadComparisonRunData, comparisonReadComparisonRunErrors, comparisonReadComparisonRunResponses, comparisonReadPriceHistoryData, comparisonReadPriceHistoryErrors, comparisonReadPriceHistoryResponses, comparisonRefreshComparisonData, comparisonRefreshComparisonErrors, comparisonRefreshComparisonResponses, comparisonUpdateTargetData, comparisonUpdateTargetErrors, comparisonUpdateTargetResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productsCreateProductData, productsCreateProductErrors, productsCreateProductResponses, productsDeleteProductData, productsDeleteProductErrors, productsDeleteProductResponses, productsGenerateProductImageData, productsGenerateProductImageErrors, productsGenerateProductImageResponses, productsReadProductData, productsReadProductErrors, productsReadProductResponses, productsReadProductsData, productsReadProductsErrors, productsReadProductsResponses, productsUpdateProductData, productsUpdateProductErrors, productsUpdateProductResponses, productsUpdateProductStatusData, productsUpdateProductStatusErrors, productsUpdateProductStatusResponses, selectionCreateTaskData, selectionCreateTaskErrors, selectionCreateTaskResponses, selectionImportCandidateData, selectionImportCandidateErrors, selectionImportCandidateResponses, selectionReadCandidatesData, selectionReadCandidatesErrors, selectionReadCandidatesResponses, selectionReadRunData, selectionReadRunErrors, selectionReadRunResponses, selectionReadRunsData, selectionReadRunsErrors, selectionReadRunsResponses, selectionReadTasksData, selectionReadTasksErrors, selectionReadTasksResponses, selectionSubmitRunData, selectionSubmitRunErrors, selectionSubmitRunResponses, selectionUpdateTaskData, selectionUpdateTaskErrors, selectionUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
+import type { comparisonCreateTargetData, comparisonCreateTargetErrors, comparisonCreateTargetResponses, comparisonListTargetsData, comparisonListTargetsErrors, comparisonListTargetsResponses, comparisonReadComparisonData, comparisonReadComparisonErrors, comparisonReadComparisonResponses, comparisonReadComparisonRunData, comparisonReadComparisonRunErrors, comparisonReadComparisonRunResponses, comparisonReadPriceHistoryData, comparisonReadPriceHistoryErrors, comparisonReadPriceHistoryResponses, comparisonRefreshComparisonData, comparisonRefreshComparisonErrors, comparisonRefreshComparisonResponses, comparisonUpdateTargetData, comparisonUpdateTargetErrors, comparisonUpdateTargetResponses, itemsCreateItemData, itemsCreateItemErrors, itemsCreateItemResponses, itemsDeleteItemData, itemsDeleteItemErrors, itemsDeleteItemResponses, itemsReadItemData, itemsReadItemErrors, itemsReadItemResponses, itemsReadItemsData, itemsReadItemsErrors, itemsReadItemsResponses, itemsUpdateItemData, itemsUpdateItemErrors, itemsUpdateItemResponses, listingCreateTasksData, listingCreateTasksErrors, listingCreateTasksResponses, listingReadAttemptsData, listingReadAttemptsErrors, listingReadAttemptsResponses, listingReadTaskData, listingReadTaskErrors, listingReadTaskResponses, listingReadTasksData, listingReadTasksErrors, listingReadTasksResponses, listingRetryTaskData, listingRetryTaskErrors, listingRetryTaskResponses, loginLoginAccessTokenData, loginLoginAccessTokenErrors, loginLoginAccessTokenResponses, loginRecoverPasswordData, loginRecoverPasswordErrors, loginRecoverPasswordHtmlContentData, loginRecoverPasswordHtmlContentErrors, loginRecoverPasswordHtmlContentResponses, loginRecoverPasswordResponses, loginResetPasswordData, loginResetPasswordErrors, loginResetPasswordResponses, loginTestTokenData, loginTestTokenResponses, privateCreateUserData, privateCreateUserErrors, privateCreateUserResponses, productsCreateProductData, productsCreateProductErrors, productsCreateProductResponses, productsDeleteProductData, productsDeleteProductErrors, productsDeleteProductResponses, productsGenerateProductImageData, productsGenerateProductImageErrors, productsGenerateProductImageResponses, productsReadProductData, productsReadProductErrors, productsReadProductResponses, productsReadProductsData, productsReadProductsErrors, productsReadProductsResponses, productsUpdateProductData, productsUpdateProductErrors, productsUpdateProductResponses, productsUpdateProductStatusData, productsUpdateProductStatusErrors, productsUpdateProductStatusResponses, reviewsDecideReviewData, reviewsDecideReviewErrors, reviewsDecideReviewResponses, reviewsReadReviewHistoryData, reviewsReadReviewHistoryErrors, reviewsReadReviewHistoryResponses, reviewsReadReviewQueueData, reviewsReadReviewQueueErrors, reviewsReadReviewQueueResponses, reviewsSubmitReviewData, reviewsSubmitReviewErrors, reviewsSubmitReviewResponses, selectionCreateTaskData, selectionCreateTaskErrors, selectionCreateTaskResponses, selectionImportCandidateData, selectionImportCandidateErrors, selectionImportCandidateResponses, selectionReadCandidatesData, selectionReadCandidatesErrors, selectionReadCandidatesResponses, selectionReadRunData, selectionReadRunErrors, selectionReadRunResponses, selectionReadRunsData, selectionReadRunsErrors, selectionReadRunsResponses, selectionReadTasksData, selectionReadTasksErrors, selectionReadTasksResponses, selectionSubmitRunData, selectionSubmitRunErrors, selectionSubmitRunResponses, selectionUpdateTaskData, selectionUpdateTaskErrors, selectionUpdateTaskResponses, usersCreateUserData, usersCreateUserErrors, usersCreateUserResponses, usersDeleteUserData, usersDeleteUserErrors, usersDeleteUserMeData, usersDeleteUserMeResponses, usersDeleteUserResponses, usersReadUserByIdData, usersReadUserByIdErrors, usersReadUserByIdResponses, usersReadUserMeData, usersReadUserMeResponses, usersReadUsersData, usersReadUsersErrors, usersReadUsersResponses, usersUpdatePasswordMeData, usersUpdatePasswordMeErrors, usersUpdatePasswordMeResponses, usersUpdateUserData, usersUpdateUserErrors, usersUpdateUserMeData, usersUpdateUserMeErrors, usersUpdateUserMeResponses, usersUpdateUserResponses, utilsHealthCheckData, utilsHealthCheckResponses, utilsTestEmailData, utilsTestEmailErrors, utilsTestEmailResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -645,6 +645,134 @@ export class ComparisonService {
             security: [{ scheme: 'bearer', type: 'http' }],
             url: '/api/v1/products/{product_id}/comparison/history',
             ...options
+        });
+    }
+}
+
+export class ReviewsService {
+    /**
+     * Read Review Queue
+     */
+    public static readReviewQueue<ThrowOnError extends boolean = true>(options?: Options<reviewsReadReviewQueueData, ThrowOnError>) {
+        return (options?.client ?? client).get<reviewsReadReviewQueueResponses, reviewsReadReviewQueueErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/reviews/queue/',
+            ...options
+        });
+    }
+
+    /**
+     * Read Review History
+     */
+    public static readReviewHistory<ThrowOnError extends boolean = true>(options: Options<reviewsReadReviewHistoryData, ThrowOnError>) {
+        return (options.client ?? client).get<reviewsReadReviewHistoryResponses, reviewsReadReviewHistoryErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/reviews/',
+            ...options
+        });
+    }
+
+    /**
+     * Decide Review
+     */
+    public static decideReview<ThrowOnError extends boolean = true>(options: Options<reviewsDecideReviewData, ThrowOnError>) {
+        return (options.client ?? client).post<reviewsDecideReviewResponses, reviewsDecideReviewErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/reviews/',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Submit Review
+     */
+    public static submitReview<ThrowOnError extends boolean = true>(options: Options<reviewsSubmitReviewData, ThrowOnError>) {
+        return (options.client ?? client).post<reviewsSubmitReviewResponses, reviewsSubmitReviewErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/products/{product_id}/submit-review',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+}
+
+export class ListingService {
+    /**
+     * Read Tasks
+     */
+    public static readTasks<ThrowOnError extends boolean = true>(options?: Options<listingReadTasksData, ThrowOnError>) {
+        return (options?.client ?? client).get<listingReadTasksResponses, listingReadTasksErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/listing/tasks/',
+            ...options
+        });
+    }
+
+    /**
+     * Create Tasks
+     */
+    public static createTasks<ThrowOnError extends boolean = true>(options: Options<listingCreateTasksData, ThrowOnError>) {
+        return (options.client ?? client).post<listingCreateTasksResponses, listingCreateTasksErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/listing/tasks/',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Read Task
+     */
+    public static readTask<ThrowOnError extends boolean = true>(options: Options<listingReadTaskData, ThrowOnError>) {
+        return (options.client ?? client).get<listingReadTaskResponses, listingReadTaskErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/listing/tasks/{task_id}',
+            ...options
+        });
+    }
+
+    /**
+     * Read Attempts
+     */
+    public static readAttempts<ThrowOnError extends boolean = true>(options: Options<listingReadAttemptsData, ThrowOnError>) {
+        return (options.client ?? client).get<listingReadAttemptsResponses, listingReadAttemptsErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/listing/tasks/{task_id}/attempts',
+            ...options
+        });
+    }
+
+    /**
+     * Retry Task
+     */
+    public static retryTask<ThrowOnError extends boolean = true>(options: Options<listingRetryTaskData, ThrowOnError>) {
+        return (options.client ?? client).post<listingRetryTaskResponses, listingRetryTaskErrors, ThrowOnError>({
+            responseType: 'json',
+            security: [{ scheme: 'bearer', type: 'http' }],
+            url: '/api/v1/listing/tasks/{task_id}/retry',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
         });
     }
 }

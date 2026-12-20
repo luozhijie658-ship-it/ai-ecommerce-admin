@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import { type ProductPublic, ProductsService } from "@/client"
 import { ComparisonPanel } from "@/components/Comparison/ComparisonPanel"
+import { ReviewHistory } from "@/components/Reviews/ReviewHistory"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -18,8 +19,13 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ProductForm } from "./ProductForm"
 import { ProductImage } from "./ProductImage"
-import { ProductBadge } from "./ProductTable"
-import { productError, productQuery, productTime } from "./products"
+import { ProductBadge, RejectionReason } from "./ProductTable"
+import {
+  productError,
+  productQuery,
+  productTime,
+  refreshProductLists,
+} from "./products"
 
 function Details({ product }: { product: ProductPublic }) {
   const fields = [
@@ -27,6 +33,8 @@ function Details({ product }: { product: ProductPublic }) {
     ["来源平台", product.source_platform],
     ["成本价", `¥${product.cost_price}`],
     ["售价", `¥${product.sale_price}`],
+    ["商品 ID", product.id],
+    ["资料版本", String(product.version)],
     ["创建时间", productTime.format(new Date(product.created_at))],
     ["更新时间", productTime.format(new Date(product.updated_at))],
   ]
@@ -43,6 +51,9 @@ function Details({ product }: { product: ProductPublic }) {
             {product.name}
           </DialogDescription>
           <ProductBadge status={product.status} />
+          {product.status === "rejected" && (
+            <RejectionReason productId={product.id} />
+          )}
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-4 border-t pt-4 text-sm">
@@ -81,7 +92,7 @@ export function ProductDialog({
   const viewing = mode === "detail" || mode === "comparison"
   useEffect(() => {
     if (missing || (listed && !viewing)) {
-      client.invalidateQueries({ queryKey: ["products", "list"] })
+      refreshProductLists(client)
     }
   }, [client, missing, listed, viewing])
 
@@ -91,13 +102,13 @@ export function ProductDialog({
       toast.success("商品已删除")
       onClose()
       client.removeQueries({ queryKey: productQuery(id).queryKey })
-      client.invalidateQueries({ queryKey: ["products", "list"] })
+      refreshProductLists(client)
     },
     onError: (error) => {
       const status = isAxiosError(error) && error.response?.status
       if (status === 409 || status === 404 || status === 403) {
         if (status !== 403) toast.error(productError(error))
-        client.invalidateQueries({ queryKey: ["products", "list"] })
+        refreshProductLists(client)
         if (status === 409) client.prefetchQuery(productQuery(id))
         onClose()
       }
@@ -148,6 +159,7 @@ export function ProductDialog({
             <TabsList aria-label="商品详情">
               <TabsTrigger value="detail">商品资料</TabsTrigger>
               <TabsTrigger value="comparison">自动比价</TabsTrigger>
+              <TabsTrigger value="reviews">审核历史</TabsTrigger>
             </TabsList>
             <TabsContent value="detail" className="space-y-4">
               <Details product={product} />
@@ -157,6 +169,12 @@ export function ProductDialog({
                 {product.name}
               </DialogDescription>
               <ComparisonPanel productId={id} admin={admin} />
+            </TabsContent>
+            <TabsContent value="reviews" className="min-w-0 space-y-4">
+              <DialogDescription className="break-all">
+                {product.name}
+              </DialogDescription>
+              <ReviewHistory productId={id} />
             </TabsContent>
           </Tabs>
         ) : listed ? (

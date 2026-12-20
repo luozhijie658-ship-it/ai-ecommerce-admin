@@ -1,38 +1,37 @@
-import { queryOptions } from "@tanstack/react-query"
+import { type QueryClient, queryOptions } from "@tanstack/react-query"
 import { isAxiosError } from "axios"
 import { type ProductStatus, ProductsService } from "@/client"
 
 export const statuses = {
   pending_review: {
     label: "待审核",
-    action: "审核通过",
-    next: "approved",
     color: "bg-amber-500/10 text-amber-800 dark:text-amber-300",
   },
+  rejected: {
+    label: "已驳回",
+    action: "提交重审",
+    color: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  },
   approved: {
-    label: "已审核",
+    label: "已通过",
     action: "上架",
-    next: "listed",
     color: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
   },
   listed: {
     label: "已上架",
     action: "下架",
-    next: "delisted",
     color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   },
   delisted: {
     label: "已下架",
-    action: "重新上架",
-    next: "listed",
+    action: "提交审核",
     color: "bg-muted text-muted-foreground",
   },
 } as const satisfies Record<
   ProductStatus,
   {
     label: string
-    action: string
-    next: ProductStatus
+    action?: string
     color: string
   }
 >
@@ -54,6 +53,12 @@ export function productQuery(id: string) {
   })
 }
 
+export function refreshProductLists(client: QueryClient) {
+  client.invalidateQueries({ queryKey: ["products", "list"] })
+  client.invalidateQueries({ queryKey: ["reviews"] })
+  client.invalidateQueries({ queryKey: ["listing"] })
+}
+
 export function productError(error: unknown): string {
   if (isAxiosError(error)) {
     switch (error.response?.status) {
@@ -64,7 +69,10 @@ export function productError(error: unknown): string {
       case 404:
         return "商品不存在或已被删除，请刷新列表。"
       case 409:
-        return "商品状态已变更，请确认最新状态后重试。已上架商品需先下架才能编辑或删除。"
+        return typeof error.response.data?.detail === "string" &&
+          /[\u4e00-\u9fff]/.test(error.response.data.detail)
+          ? error.response.data.detail
+          : "商品状态已变更，请确认最新状态后重试。"
       case 422:
         return "提交的信息有误，请检查商品字段、金额精度或筛选条件。"
     }

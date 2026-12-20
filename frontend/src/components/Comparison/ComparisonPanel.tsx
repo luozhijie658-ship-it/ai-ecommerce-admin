@@ -116,7 +116,7 @@ export function ComparisonPanel({
   )
 }
 
-function Snapshots({
+export function Snapshots({
   summary,
   admin,
 }: {

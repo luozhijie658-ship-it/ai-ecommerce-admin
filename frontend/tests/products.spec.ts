@@ -1,180 +1,161 @@
-import { expect, type Locator, type Page, test } from "@playwright/test"
-import { LoginService, ProductsService, UsersService } from "../src/client"
-import { firstSuperuser, firstSuperuserPassword } from "./config"
-import { createUser } from "./utils/privateApi"
-import { randomEmail, randomPassword } from "./utils/random"
-import { logInUser } from "./utils/user"
-
-const button = (scope: Page | Locator, name: string) =>
-  scope.getByRole("button", { name, exact: true })
+import { expect } from "@playwright/test"
+import { ProductsService } from "../src/client"
+import { approveProduct, button, test } from "./utils/automation"
 
 const generateImage = "**/api/v1/products/generate-image"
-
-async function adminApiOptions() {
-  const baseURL = process.env.VITE_API_URL
-  const { data } = await LoginService.loginAccessToken({
-    baseURL,
-    body: { username: firstSuperuser, password: firstSuperuserPassword },
-  })
-  return { baseURL, auth: data.access_token }
-}
 
 // The pagination fixture changes the contents of the first page.
 test.describe.configure({ mode: "default" })
 
 test("Operators and admins share products and follow the review lifecycle", async ({
   page: admin,
-  browser,
-  baseURL,
+  operator,
 }) => {
+  test.skip(
+    process.env.PLAYWRIGHT_ISOLATED_DB !== "1",
+    "Review history requires a disposable database",
+  )
   test.setTimeout(60_000)
-  const options = await adminApiOptions()
-  const email = randomEmail()
-  const password = randomPassword()
-  const user = await createUser({ email, password })
-  let operator: Page | undefined
-  try {
-    const name = `白瓷马克杯 ${user.id.slice(0, 8)}`
-    operator = await browser.newPage({
-      baseURL,
-      storageState: { cookies: [], origins: [] },
-    })
-    const operatorRow = operator.getByRole("row").filter({ hasText: name })
-    const adminRow = admin.getByRole("row").filter({ hasText: name })
-    const form = operator.getByRole("dialog")
-    const adminDialog = admin.getByRole("dialog")
+  const name = `白瓷马克杯 ${crypto.randomUUID().slice(0, 8)}`
+  const operatorRow = operator.getByRole("row").filter({ hasText: name })
+  const adminRow = admin.getByRole("row").filter({ hasText: name })
+  const form = operator.getByRole("dialog")
+  const adminDialog = admin.getByRole("dialog")
 
-    await logInUser(operator, email, password)
-    await operator.goto("/products")
-    const original = new URL("/images/sample-mug.webp", operator.url()).href
-    await button(operator, "新增商品").click()
-    await form.getByLabel("商品名称").fill(name)
-    await form.getByLabel("类目").fill("杯具")
-    await form.getByLabel("来源平台").fill("1688")
-    await form.getByLabel("成本价").fill("12.50")
-    await form.getByLabel("售价").fill("29.90")
-    await form.getByLabel("主图 URL").fill(original)
-    await expect(button(form, "AI 生成商品图")).toBeEnabled()
-    await expect(form.getByAltText("商品主图预览")).toHaveAttribute(
-      "src",
-      original,
-    )
+  await operator.goto("/products")
+  const original = new URL("/images/sample-mug.webp", operator.url()).href
+  await button(operator, "新增商品").click()
+  await form.getByLabel("商品名称").fill(name)
+  await form.getByLabel("类目").fill("杯具")
+  await form.getByLabel("来源平台").fill("1688")
+  await form.getByLabel("成本价").fill("12.50")
+  await form.getByLabel("售价").fill("29.90")
+  await form.getByLabel("主图 URL").fill(original)
+  await expect(button(form, "AI 生成商品图")).toBeEnabled()
+  await expect(form.getByAltText("商品主图预览")).toHaveAttribute(
+    "src",
+    original,
+  )
 
-    const created = operator.waitForResponse(
-      (r) => r.request().method() === "POST" && r.url().endsWith("/products/"),
-    )
-    await button(form, "保存").click()
-    const response = await created
-    expect(response.ok()).toBe(true)
-    expect(response.request().postDataJSON()).toEqual({
+  const created = operator.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/products/"),
+  )
+  await button(form, "保存").click()
+  const response = await created
+  expect(response.ok()).toBe(true)
+  const { id } = await response.json()
+  expect(response.request().postDataJSON()).toEqual({
+    name,
+    category: "杯具",
+    source_platform: "1688",
+    cost_price: "12.50",
+    sale_price: "29.90",
+    image_url: original,
+  })
+  await expect(operatorRow).toContainText("待审核")
+  await expect(button(operatorRow, "审核通过")).toHaveCount(0)
+  await expect(button(operatorRow, "上架")).toHaveCount(0)
+  await expect(button(operatorRow, "删除")).toHaveCount(0)
+
+  await admin.goto("/products")
+  await expect(adminRow).toContainText("待审核")
+  await button(adminRow, name).click()
+  for (const value of [name, "杯具", "1688", "12.50", "29.90"]) {
+    await expect(adminDialog).toContainText(value)
+  }
+  await admin.keyboard.press("Escape")
+  await adminRow.getByRole("link", { name: "去审核" }).click()
+  await expect(admin).toHaveURL(`/reviews?productId=${id}`)
+  await approveProduct(admin, id)
+  await admin.goto("/products")
+  await expect(adminRow).toContainText("已通过")
+
+  // Changing an approved product requires a new review.
+  await button(adminRow, "编辑").click()
+  await expect(adminDialog).toContainText("重新审核")
+  const image = `${original}?generated=1`
+  const description = "浅色背景，柔和侧光"
+  await admin.route(generateImage, async (route) => {
+    expect(route.request().method()).toBe("POST")
+    expect(route.request().postDataJSON()).toEqual({
       name,
       category: "杯具",
-      source_platform: "1688",
-      cost_price: "12.50",
-      sale_price: "29.90",
-      image_url: original,
+      description,
     })
-    await expect(operatorRow).toContainText("待审核")
-    await expect(button(operatorRow, "审核通过")).toHaveCount(0)
-    await expect(button(operatorRow, "上架")).toHaveCount(0)
-    await expect(button(operatorRow, "删除")).toHaveCount(0)
+    await expect(button(adminDialog, "生成中…")).toBeDisabled()
+    await expect(button(adminDialog, "保存")).toBeDisabled()
+    await route.fulfill({ json: { image_url: image } })
+  })
+  await adminDialog.getByLabel("补充描述").fill(description)
+  await button(adminDialog, "AI 生成商品图").click()
+  await expect(adminDialog.getByLabel("主图 URL")).toHaveValue(image)
+  await expect(adminDialog.getByAltText("商品主图预览")).toHaveAttribute(
+    "src",
+    image,
+  )
+  await expect(button(adminDialog, "保存")).toBeEnabled()
+  await adminDialog.getByLabel("售价").fill("32.90")
+  await button(adminDialog, "保存").click()
+  await expect(adminRow).toContainText("待审核")
+  await expect(button(adminRow, "上架")).toHaveCount(0)
+  await approveProduct(admin, id)
+  await admin.goto("/products")
+  await expect(adminRow).toContainText("已通过")
 
-    await admin.goto("/products")
-    await expect(adminRow).toContainText("待审核")
-    await button(adminRow, name).click()
-    for (const value of [name, "杯具", "1688", "12.50", "29.90"]) {
-      await expect(adminDialog).toContainText(value)
-    }
-    await admin.keyboard.press("Escape")
-    await button(adminRow, "审核通过").click()
-    await expect(adminRow).toContainText("已审核")
+  await operator.reload()
+  await expect(operatorRow).toContainText("32.90")
+  await button(operatorRow, "上架").click()
+  await expect(operatorRow).toContainText("已上架")
+  await expect(button(operatorRow, "编辑")).toHaveCount(0)
+  await admin.reload()
+  await expect(adminRow).toContainText("已上架")
+  await expect(button(adminRow, "编辑")).toHaveCount(0)
+  await expect(button(adminRow, "删除")).toHaveCount(0)
 
-    // Changing an approved product requires a new review.
-    await button(adminRow, "编辑").click()
-    await expect(adminDialog).toContainText("重新审核")
-    const image = `${original}?generated=1`
-    const description = "浅色背景，柔和侧光"
-    await admin.route(generateImage, async (route) => {
-      expect(route.request().method()).toBe("POST")
-      expect(route.request().postDataJSON()).toEqual({
-        name,
-        category: "杯具",
-        description,
-      })
-      await expect(button(adminDialog, "生成中…")).toBeDisabled()
-      await expect(button(adminDialog, "保存")).toBeDisabled()
-      await route.fulfill({ json: { image_url: image } })
-    })
-    await adminDialog.getByLabel("补充描述").fill(description)
-    await button(adminDialog, "AI 生成商品图").click()
-    await expect(adminDialog.getByLabel("主图 URL")).toHaveValue(image)
-    await expect(adminDialog.getByAltText("商品主图预览")).toHaveAttribute(
-      "src",
-      image,
-    )
-    await expect(button(adminDialog, "保存")).toBeEnabled()
-    await adminDialog.getByLabel("售价").fill("32.90")
-    await button(adminDialog, "保存").click()
-    await expect(adminRow).toContainText("待审核")
-    await expect(button(adminRow, "上架")).toHaveCount(0)
-    await button(adminRow, "审核通过").click()
-    await expect(adminRow).toContainText("已审核")
+  await button(operatorRow, "下架").click()
+  await expect(operatorRow).toContainText("已下架")
+  await expect(button(operatorRow, "重新上架")).toHaveCount(0)
+  await expect(button(operatorRow, "上架")).toHaveCount(0)
+  await button(operatorRow, "提交审核").click()
+  await expect(operatorRow).toContainText("待审核")
+  await approveProduct(admin, id)
+  await operator.reload()
+  await button(operatorRow, "上架").click()
+  await expect(operatorRow).toContainText("已上架")
+  await button(operatorRow, "下架").click()
+  await expect(operatorRow).toContainText("已下架")
+  await expect(button(operatorRow, "删除")).toHaveCount(0)
 
-    await operator.reload()
-    await expect(operatorRow).toContainText("32.90")
-    await button(operatorRow, "上架").click()
-    await expect(operatorRow).toContainText("已上架")
-    await expect(button(operatorRow, "编辑")).toHaveCount(0)
-    await admin.reload()
-    await expect(adminRow).toContainText("已上架")
-    await expect(button(adminRow, "编辑")).toHaveCount(0)
-    await expect(button(adminRow, "删除")).toHaveCount(0)
+  // Clearing the image is a real edit even when all other fields stay the same.
+  await button(operatorRow, "编辑").click()
+  await expect(form.getByLabel("主图 URL")).toHaveValue(image)
+  await button(form, "清空").click()
+  await expect(form.getByLabel("主图 URL")).toHaveValue("")
+  const updated = operator.waitForResponse(
+    (r) => r.request().method() === "PUT" && r.url().includes("/products/"),
+  )
+  await button(form, "保存").click()
+  expect((await updated).request().postDataJSON()).toEqual({
+    image_url: null,
+  })
+  await expect(operatorRow).toContainText("待审核")
+  await expect(button(operatorRow, "重新上架")).toHaveCount(0)
 
-    await button(operatorRow, "下架").click()
-    await expect(operatorRow).toContainText("已下架")
-    await button(operatorRow, "重新上架").click()
-    await expect(operatorRow).toContainText("已上架")
-    await button(operatorRow, "下架").click()
-    await expect(operatorRow).toContainText("已下架")
-    await expect(button(operatorRow, "删除")).toHaveCount(0)
-
-    // Clearing the image is a real edit even when all other fields stay the same.
-    await button(operatorRow, "编辑").click()
-    await expect(form.getByLabel("主图 URL")).toHaveValue(image)
-    await button(form, "清空").click()
-    await expect(form.getByLabel("主图 URL")).toHaveValue("")
-    const updated = operator.waitForResponse(
-      (r) => r.request().method() === "PUT" && r.url().includes("/products/"),
-    )
-    await button(form, "保存").click()
-    expect((await updated).request().postDataJSON()).toEqual({
-      image_url: null,
-    })
-    await expect(operatorRow).toContainText("待审核")
-    await expect(button(operatorRow, "重新上架")).toHaveCount(0)
-
-    await admin.reload()
-    await expect(adminRow).toContainText("待审核")
-    await expect(adminRow.locator("img")).toHaveAttribute(
-      "src",
-      "/images/product-placeholder.webp",
-    )
-    await button(adminRow, "删除").click()
-    await button(admin, "确认删除").click()
-    await expect(adminRow).toHaveCount(0)
-    const refreshed = operator.waitForResponse(
-      (r) => r.request().method() === "GET" && r.url().includes("/products/"),
-    )
-    await operator.reload()
-    expect((await refreshed).ok()).toBe(true)
-    await expect(operatorRow).toHaveCount(0)
-  } finally {
-    try {
-      await operator?.close()
-    } finally {
-      await UsersService.deleteUser({ ...options, path: { user_id: user.id } })
-    }
-  }
+  await admin.goto("/products")
+  await expect(adminRow).toContainText("待审核")
+  await expect(adminRow.locator("img")).toHaveAttribute(
+    "src",
+    "/images/product-placeholder.webp",
+  )
+  await button(adminRow, "删除").click()
+  await button(admin, "确认删除").click()
+  await expect(adminRow).toHaveCount(0)
+  const refreshed = operator.waitForResponse(
+    (r) => r.request().method() === "GET" && r.url().includes("/products/"),
+  )
+  await operator.reload()
+  expect((await refreshed).ok()).toBe(true)
+  await expect(operatorRow).toHaveCount(0)
 })
 
 test("Generation validates the product and keeps the original image on failure", async ({
@@ -257,9 +238,13 @@ test("The product list can be retried after a server error", async ({
 
 test("Filter 101 products, page past 100 and recover a stale status", async ({
   page,
+  api: options,
 }) => {
+  test.skip(
+    process.env.PLAYWRIGHT_ISOLATED_DB !== "1",
+    "Review history requires a disposable database",
+  )
   test.setTimeout(90_000)
-  const options = await adminApiOptions()
   const prefix = `杯%_${crypto.randomUUID().slice(0, 8)}`
   const ids: string[] = []
   try {
@@ -308,17 +293,26 @@ test("Filter 101 products, page past 100 and recover a stale status", async ({
     }
     expect(names.size).toBe(101)
     await expect(button(page, "下一页")).toBeDisabled()
-    await ProductsService.updateProductStatus({
-      ...options,
-      path: { id: ids[0] },
-      body: { status: "approved" },
-    })
-    await button(rows, "审核通过").click()
-    await expect(page.getByText(/商品状态已变更/)).toBeVisible()
+    const reviewer = await page.context().newPage()
+    await approveProduct(reviewer, ids[0])
+    await reviewer.close()
+    await button(rows, "编辑").click()
+    await expect(page.getByRole("dialog")).toContainText("重新审核")
+    await page.keyboard.press("Escape")
+    await button(page, "上一页").click()
     await expect(page.getByText("5 / 5")).toBeVisible()
-    await button(page, "已审核").click()
+    await button(page, "已通过").click()
     await expect(page.getByText("1 / 1")).toBeVisible()
     await expect(rows).toContainText(`${prefix}-0`)
+    await expect(button(rows, "上架")).toBeEnabled()
+    await ProductsService.updateProduct({
+      ...options,
+      path: { id: ids[0] },
+      body: { sale_price: "39.00" },
+    })
+    await button(rows, "上架").click()
+    await expect(page.getByText(/商品状态已变更/)).toBeVisible()
+    await expect(page.getByText("没有匹配的商品")).toBeVisible()
     await button(page, "已上架").click()
     await expect(page.getByText("没有匹配的商品")).toBeVisible()
   } finally {

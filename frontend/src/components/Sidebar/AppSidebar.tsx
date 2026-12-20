@@ -1,9 +1,11 @@
 import {
   Briefcase,
   ChartNoAxesCombined,
+  ClipboardCheck,
   Home,
   Package,
   ScanSearch,
+  Store,
   Users,
 } from "lucide-react"
 
@@ -24,6 +26,8 @@ const baseItems: Item[] = [
   { icon: Package, title: "商品库管理", path: "/products" },
   { icon: ScanSearch, title: "自动选品", path: "/selection" },
   { icon: ChartNoAxesCombined, title: "自动比价", path: "/comparison" },
+  { icon: ClipboardCheck, title: "人工审核", path: "/reviews" },
+  { icon: Store, title: "自动上架", path: "/listing" },
   { icon: Briefcase, title: "Items", path: "/items" },
 ]
 

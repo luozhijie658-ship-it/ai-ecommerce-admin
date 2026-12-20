@@ -17,7 +17,9 @@ import { Route as LayoutIndexRouteImport } from './routes/_layout/index'
 import { Route as LayoutAdminRouteImport } from './routes/_layout/admin'
 import { Route as LayoutComparisonRouteImport } from './routes/_layout/comparison'
 import { Route as LayoutItemsRouteImport } from './routes/_layout/items'
+import { Route as LayoutListingRouteImport } from './routes/_layout/listing'
 import { Route as LayoutProductsRouteImport } from './routes/_layout/products'
+import { Route as LayoutReviewsRouteImport } from './routes/_layout/reviews'
 import { Route as LayoutSelectionRouteImport } from './routes/_layout/selection'
 import { Route as LayoutSettingsRouteImport } from './routes/_layout/settings'
 
@@ -60,9 +62,19 @@ const LayoutItemsRoute = LayoutItemsRouteImport.update({
   path: '/items',
   getParentRoute: () => LayoutRoute,
 } as any)
+const LayoutListingRoute = LayoutListingRouteImport.update({
+  id: '/listing',
+  path: '/listing',
+  getParentRoute: () => LayoutRoute,
+} as any)
 const LayoutProductsRoute = LayoutProductsRouteImport.update({
   id: '/products',
   path: '/products',
+  getParentRoute: () => LayoutRoute,
+} as any)
+const LayoutReviewsRoute = LayoutReviewsRouteImport.update({
+  id: '/reviews',
+  path: '/reviews',
   getParentRoute: () => LayoutRoute,
 } as any)
 const LayoutSelectionRoute = LayoutSelectionRouteImport.update({
@@ -84,7 +96,9 @@ export interface FileRoutesByFullPath {
   '/admin': typeof LayoutAdminRoute
   '/comparison': typeof LayoutComparisonRoute
   '/items': typeof LayoutItemsRoute
+  '/listing': typeof LayoutListingRoute
   '/products': typeof LayoutProductsRoute
+  '/reviews': typeof LayoutReviewsRoute
   '/selection': typeof LayoutSelectionRoute
   '/settings': typeof LayoutSettingsRoute
 }
@@ -95,7 +109,9 @@ export interface FileRoutesByTo {
   '/admin': typeof LayoutAdminRoute
   '/comparison': typeof LayoutComparisonRoute
   '/items': typeof LayoutItemsRoute
+  '/listing': typeof LayoutListingRoute
   '/products': typeof LayoutProductsRoute
+  '/reviews': typeof LayoutReviewsRoute
   '/selection': typeof LayoutSelectionRoute
   '/settings': typeof LayoutSettingsRoute
   '/': typeof LayoutIndexRoute
@@ -109,7 +125,9 @@ export interface FileRoutesById {
   '/_layout/admin': typeof LayoutAdminRoute
   '/_layout/comparison': typeof LayoutComparisonRoute
   '/_layout/items': typeof LayoutItemsRoute
+  '/_layout/listing': typeof LayoutListingRoute
   '/_layout/products': typeof LayoutProductsRoute
+  '/_layout/reviews': typeof LayoutReviewsRoute
   '/_layout/selection': typeof LayoutSelectionRoute
   '/_layout/settings': typeof LayoutSettingsRoute
   '/_layout/': typeof LayoutIndexRoute
@@ -124,7 +142,9 @@ export interface FileRouteTypes {
     | '/admin'
     | '/comparison'
     | '/items'
+    | '/listing'
     | '/products'
+    | '/reviews'
     | '/selection'
     | '/settings'
   fileRoutesByTo: FileRoutesByTo
@@ -135,7 +155,9 @@ export interface FileRouteTypes {
     | '/admin'
     | '/comparison'
     | '/items'
+    | '/listing'
     | '/products'
+    | '/reviews'
     | '/selection'
     | '/settings'
     | '/'
@@ -148,7 +170,9 @@ export interface FileRouteTypes {
     | '/_layout/admin'
     | '/_layout/comparison'
     | '/_layout/items'
+    | '/_layout/listing'
     | '/_layout/products'
+    | '/_layout/reviews'
     | '/_layout/selection'
     | '/_layout/settings'
     | '/_layout/'
@@ -219,11 +243,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LayoutItemsRouteImport
       parentRoute: typeof LayoutRoute
     }
+    '/_layout/listing': {
+      id: '/_layout/listing'
+      path: '/listing'
+      fullPath: '/listing'
+      preLoaderRoute: typeof LayoutListingRouteImport
+      parentRoute: typeof LayoutRoute
+    }
     '/_layout/products': {
       id: '/_layout/products'
       path: '/products'
       fullPath: '/products'
       preLoaderRoute: typeof LayoutProductsRouteImport
+      parentRoute: typeof LayoutRoute
+    }
+    '/_layout/reviews': {
+      id: '/_layout/reviews'
+      path: '/reviews'
+      fullPath: '/reviews'
+      preLoaderRoute: typeof LayoutReviewsRouteImport
       parentRoute: typeof LayoutRoute
     }
     '/_layout/selection': {
@@ -247,7 +285,9 @@ interface LayoutRouteChildren {
   LayoutAdminRoute: typeof LayoutAdminRoute
   LayoutComparisonRoute: typeof LayoutComparisonRoute
   LayoutItemsRoute: typeof LayoutItemsRoute
+  LayoutListingRoute: typeof LayoutListingRoute
   LayoutProductsRoute: typeof LayoutProductsRoute
+  LayoutReviewsRoute: typeof LayoutReviewsRoute
   LayoutSelectionRoute: typeof LayoutSelectionRoute
   LayoutSettingsRoute: typeof LayoutSettingsRoute
   LayoutIndexRoute: typeof LayoutIndexRoute
@@ -257,7 +297,9 @@ const LayoutRouteChildren: LayoutRouteChildren = {
   LayoutAdminRoute: LayoutAdminRoute,
   LayoutComparisonRoute: LayoutComparisonRoute,
   LayoutItemsRoute: LayoutItemsRoute,
+  LayoutListingRoute: LayoutListingRoute,
   LayoutProductsRoute: LayoutProductsRoute,
+  LayoutReviewsRoute: LayoutReviewsRoute,
   LayoutSelectionRoute: LayoutSelectionRoute,
   LayoutSettingsRoute: LayoutSettingsRoute,
   LayoutIndexRoute: LayoutIndexRoute,

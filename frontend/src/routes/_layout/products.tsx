@@ -15,6 +15,7 @@ import {
   type ProductPublic,
   type ProductStatus,
   ProductsService,
+  ReviewsService,
 } from "@/client"
 import { ProductDialog } from "@/components/Products/ProductDialog"
 import { ProductForm } from "@/components/Products/ProductForm"
@@ -22,6 +23,7 @@ import { ProductTable } from "@/components/Products/ProductTable"
 import {
   productError,
   productQuery,
+  refreshProductLists,
   statuses,
 } from "@/components/Products/products"
 import { Button } from "@/components/ui/button"
@@ -79,8 +81,7 @@ function Products() {
     setPage(1)
   }
 
-  const refresh = () =>
-    client.invalidateQueries({ queryKey: ["products", "list"] })
+  const refresh = () => refreshProductLists(client)
   function saved(product: ProductPublic) {
     client.setQueryData(productQuery(product.id).queryKey, product)
     toast.success(
@@ -88,7 +89,9 @@ function Products() {
         ? "已新增商品，等待审核"
         : product.status === "pending_review"
           ? "商品已保存，等待审核"
-          : "商品已保存",
+          : product.status === "rejected"
+            ? "修改已暂存，请确认资料后提交重审"
+            : "商品已保存",
     )
     if (dialog?.mode === "create") reset()
     setDialog(undefined)
@@ -96,14 +99,34 @@ function Products() {
   }
 
   const changeStatus = useMutation({
-    mutationFn: (product: ProductPublic) =>
-      ProductsService.updateProductStatus({
-        path: { id: product.id },
-        body: { status: statuses[product.status].next },
-      }),
-    onSuccess: ({ data }) => {
-      client.setQueryData(productQuery(data.id).queryKey, data)
-      toast.success(`商品${statuses[data.status].label}`)
+    mutationFn: async ({ id, status, version }: ProductPublic) => {
+      if (status === "rejected" || status === "delisted") {
+        return (
+          await ReviewsService.submitReview({
+            path: { product_id: id },
+            body: { expected_version: version },
+          })
+        ).data
+      }
+      if (status !== "approved" && status !== "listed") return
+      return (
+        await ProductsService.updateProductStatus({
+          path: { id },
+          body: { status: status === "approved" ? "listed" : "delisted" },
+        })
+      ).data
+    },
+    onSuccess: (data, product) => {
+      if (!data) return
+      if ("id" in data) {
+        client.setQueryData(productQuery(data.id).queryKey, data)
+        toast.success(`商品${statuses[data.status].label}`)
+      } else {
+        client.invalidateQueries({
+          queryKey: productQuery(product.id).queryKey,
+        })
+        toast.success("商品已提交审核")
+      }
     },
     onError: (error, product) => {
       const status = isAxiosError(error) && error.response?.status
@@ -122,9 +145,7 @@ function Products() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">商品库管理</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {admin
-              ? "维护商品资料，审核并管理上下架。"
-              : "维护商品资料，管理已审核商品的上下架。"}
+            勾选已通过的商品可发起自动上架。手动上架和下架只登记本地状态。
           </p>
         </div>
         <Button onClick={() => setDialog({ mode: "create" })}>
@@ -250,6 +271,7 @@ function Products() {
       ) : (
         <div className="space-y-4">
           <ProductTable
+            key={JSON.stringify(query)}
             products={list.data.data}
             admin={admin}
             updating={changeStatus.isPending}

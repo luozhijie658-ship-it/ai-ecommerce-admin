@@ -29,7 +29,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { ProductImage } from "./ProductImage"
-import { imageGenerationError, productError, productQuery } from "./products"
+import { RejectionReason } from "./ProductTable"
+import {
+  imageGenerationError,
+  productError,
+  productQuery,
+  refreshProductLists,
+} from "./products"
 
 const price = z
   .string()
@@ -209,12 +215,20 @@ export function ProductForm({ product, onClose, onSaved }: ProductFormProps) {
       })
       return data
     },
-    onSuccess: onSaved,
+    onSuccess: (saved) => {
+      if (product?.status === "rejected" && saved.version === product.version) {
+        form.setError("root", {
+          message: "商品资料没有实际变化，请根据驳回原因修改。",
+        })
+        return
+      }
+      onSaved(saved)
+    },
     onError: (error) => {
       const status = isAxiosError(error) && error.response?.status
       if (status === 404 || status === 409) {
         toast.error(productError(error))
-        queryClient.invalidateQueries({ queryKey: ["products", "list"] })
+        refreshProductLists(queryClient)
         if (product && status === 409)
           queryClient.prefetchQuery(productQuery(product.id))
         onClose()
@@ -231,10 +245,15 @@ export function ProductForm({ product, onClose, onSaved }: ProductFormProps) {
         <DialogHeader className="text-left">
           <DialogTitle>{product ? "编辑商品" : "新增商品"}</DialogTitle>
           <DialogDescription>
-            {needsReview
-              ? "修改商品资料后，需重新审核通过才能上架。"
-              : "审核通过后即可上架。主图和补充描述选填，其他字段必填。"}
+            {product?.status === "rejected"
+              ? "暂存后仍为已驳回。请根据驳回原因修改资料，再到商品库提交重审。"
+              : needsReview
+                ? "修改商品资料后，需重新审核通过才能上架。"
+                : "审核通过后即可上架。主图和补充描述选填，其他字段必填。"}
           </DialogDescription>
+          {product?.status === "rejected" && (
+            <RejectionReason productId={product.id} />
+          )}
         </DialogHeader>
         <Form {...form}>
           <form
@@ -344,6 +363,11 @@ export function ProductForm({ product, onClose, onSaved }: ProductFormProps) {
                   </div>
                 )}
               />
+              {form.formState.errors.root && (
+                <p role="alert" className="text-sm text-destructive">
+                  {form.formState.errors.root.message}
+                </p>
+              )}
               {save.isError && (
                 <p role="alert" className="text-sm text-destructive">
                   {productError(save.error)}
@@ -358,7 +382,7 @@ export function ProductForm({ product, onClose, onSaved }: ProductFormProps) {
                   disabled={!canSave}
                   loading={save.isPending}
                 >
-                  保存
+                  {product?.status === "rejected" ? "暂存修改" : "保存"}
                 </LoadingButton>
               </DialogFooter>
             </fieldset>

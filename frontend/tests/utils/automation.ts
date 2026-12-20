@@ -1,4 +1,4 @@
-import { test as base, type Locator, type Page } from "@playwright/test"
+import { test as base, expect, type Locator, type Page } from "@playwright/test"
 import { LoginService, UsersService } from "../../src/client"
 import { firstSuperuser, firstSuperuserPassword } from "../config"
 import { createUser } from "./privateApi"
@@ -7,6 +7,23 @@ import { logInUser } from "./user"
 
 export const button = (scope: Page | Locator, name: string) =>
   scope.getByRole("button", { name, exact: true })
+
+export async function approveProduct(page: Page, productId: string) {
+  const url = `/reviews?productId=${productId}`
+  if (!page.url().endsWith(url)) await page.goto(url)
+  await button(page, "审核").click()
+  const result = page.waitForResponse(
+    (r) =>
+      r.request().method() === "POST" &&
+      r.url().endsWith(`/products/${productId}/reviews/`),
+  )
+  await button(page.getByRole("dialog"), "审核通过").click()
+  expect(await (await result).json()).toMatchObject({
+    product_id: productId,
+    status: "approved",
+  })
+  await expect(page.getByRole("dialog")).toBeHidden()
+}
 
 export const test = base.extend<{
   api: { baseURL: string | undefined; auth: string }

@@ -1,5 +1,5 @@
 import { AlertTriangle, TrendingDown } from "lucide-react"
-import type { ComparisonSummary } from "@/client"
+import type { ComparisonOverview, ComparisonSummary } from "@/client"
 import { money } from "@/components/Automation/common"
 import { cn } from "@/lib/utils"
 
@@ -10,7 +10,7 @@ function signed(value: string | null | undefined, percent = false) {
   return sign + (percent ? `${amount}%` : money(amount))
 }
 
-export function metrics(summary: ComparisonSummary) {
+export function metrics(summary: ComparisonOverview & { sale_price: string }) {
   return [
     ["我方售价", money(summary.sale_price)],
     ["竞品最低价", money(summary.min_price)],
@@ -20,7 +20,7 @@ export function metrics(summary: ComparisonSummary) {
   ]
 }
 
-export function Flags({ summary }: { summary: ComparisonSummary }) {
+export function Flags({ summary }: { summary: ComparisonOverview }) {
   return (
     <>
       {summary.low_price_alert && (

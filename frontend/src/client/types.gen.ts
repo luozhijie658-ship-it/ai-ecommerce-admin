@@ -97,6 +97,56 @@ export type CandidatePublic = {
 };
 
 /**
+ * ComparisonOverview
+ */
+export type ComparisonOverview = {
+    /**
+     * Min Price
+     */
+    min_price?: string | null;
+    /**
+     * Max Price
+     */
+    max_price?: string | null;
+    /**
+     * Price Diff
+     */
+    price_diff?: string | null;
+    /**
+     * Price Diff Pct
+     */
+    price_diff_pct?: string | null;
+    /**
+     * Low Price Alert
+     */
+    low_price_alert?: boolean;
+    /**
+     * Has Anomaly
+     */
+    has_anomaly: boolean;
+    /**
+     * Provider
+     */
+    provider: 'mock' | 'real';
+    /**
+     * Run Id
+     */
+    run_id: string | null;
+    /**
+     * Run Status
+     */
+    run_status: 'succeeded' | 'partial' | 'failed' | null;
+    /**
+     * Refreshed At
+     */
+    refreshed_at: string | null;
+    /**
+     * Active Run Id
+     */
+    active_run_id: string | null;
+};
+
+/**
  * ComparisonRunPublic
  */
 export type ComparisonRunPublic = {
@@ -183,14 +233,6 @@ export type ComparisonSummary = {
      */
     has_anomaly: boolean;
     /**
-     * Product Id
-     */
-    product_id: string;
-    /**
-     * Sale Price
-     */
-    sale_price: string;
-    /**
      * Provider
      */
     provider: 'mock' | 'real';
@@ -210,6 +252,14 @@ export type ComparisonSummary = {
      * Active Run Id
      */
     active_run_id: string | null;
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Sale Price
+     */
+    sale_price: string;
     /**
      * Quotes
      */
@@ -346,6 +396,244 @@ export type ItemsPublic = {
      * Count
      */
     count: number;
+};
+
+/**
+ * ListingAttemptPublic
+ */
+export type ListingAttemptPublic = {
+    /**
+     * Attempt No
+     */
+    attempt_no: number;
+    /**
+     * Requested By
+     */
+    requested_by: string | null;
+    /**
+     * Queued At
+     */
+    queued_at: string;
+    /**
+     * Started At
+     */
+    started_at: string | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Status
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'failed';
+    /**
+     * Error Code
+     */
+    error_code: string | null;
+    /**
+     * Error Message
+     */
+    error_message: string | null;
+    /**
+     * Outcome Unknown
+     */
+    outcome_unknown: boolean;
+};
+
+/**
+ * ListingBatch
+ */
+export type ListingBatch = {
+    /**
+     * Batch Id
+     */
+    batch_id: string;
+    /**
+     * Platform
+     */
+    platform: 'taobao' | 'pinduoduo' | 'jd' | '1688';
+    /**
+     * Provider
+     */
+    provider: 'mock' | 'real';
+    /**
+     * Tasks
+     */
+    tasks: Array<ListingReceipt>;
+};
+
+/**
+ * ListingCreate
+ */
+export type ListingCreate = {
+    /**
+     * Platform
+     */
+    platform: 'taobao' | 'pinduoduo' | 'jd' | '1688';
+    /**
+     * Product Ids
+     */
+    product_ids: Array<string>;
+};
+
+/**
+ * ListingPage[ListingAttemptPublic]
+ */
+export type ListingPage_ListingAttemptPublic_ = {
+    /**
+     * Data
+     */
+    data: Array<ListingAttemptPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * ListingPage[ListingTaskPublic]
+ */
+export type ListingPage_ListingTaskPublic_ = {
+    /**
+     * Data
+     */
+    data: Array<ListingTaskPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * ListingQueued
+ */
+export type ListingQueued = {
+    /**
+     * Task Id
+     */
+    task_id: string;
+    /**
+     * Attempt No
+     */
+    attempt_no: number;
+    /**
+     * Status
+     */
+    status?: 'queued';
+};
+
+/**
+ * ListingReceipt
+ */
+export type ListingReceipt = {
+    /**
+     * Task Id
+     */
+    task_id: string;
+    /**
+     * Attempt No
+     */
+    attempt_no: number;
+    /**
+     * Status
+     */
+    status?: 'queued';
+    /**
+     * Product Id
+     */
+    product_id: string;
+};
+
+/**
+ * ListingRetry
+ */
+export type ListingRetry = {
+    /**
+     * Failed Attempt No
+     */
+    failed_attempt_no: number;
+};
+
+/**
+ * ListingTaskPublic
+ */
+export type ListingTaskPublic = {
+    /**
+     * Attempt No
+     */
+    attempt_no: number;
+    /**
+     * Requested By
+     */
+    requested_by: string | null;
+    /**
+     * Queued At
+     */
+    queued_at: string;
+    /**
+     * Started At
+     */
+    started_at: string | null;
+    /**
+     * Finished At
+     */
+    finished_at: string | null;
+    /**
+     * Status
+     */
+    status: 'queued' | 'running' | 'succeeded' | 'failed';
+    /**
+     * Error Code
+     */
+    error_code: string | null;
+    /**
+     * Error Message
+     */
+    error_message: string | null;
+    /**
+     * Outcome Unknown
+     */
+    outcome_unknown: boolean;
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Batch Id
+     */
+    batch_id: string;
+    /**
+     * Product Id
+     */
+    product_id: string | null;
+    /**
+     * Product Ref
+     */
+    product_ref: string;
+    /**
+     * Approved Version
+     */
+    approved_version: number;
+    /**
+     * Platform
+     */
+    platform: 'taobao' | 'pinduoduo' | 'jd' | '1688';
+    /**
+     * Provider
+     */
+    provider: 'mock' | 'real';
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * External Product Id
+     */
+    external_product_id: string | null;
+    /**
+     * External Url
+     */
+    external_url: string | null;
 };
 
 /**
@@ -500,6 +788,10 @@ export type ProductPublic = {
     id: string;
     status: ProductStatus;
     /**
+     * Version
+     */
+    version: number;
+    /**
      * Created At
      */
     created_at: string;
@@ -512,7 +804,7 @@ export type ProductPublic = {
 /**
  * ProductStatus
  */
-export type ProductStatus = 'pending_review' | 'approved' | 'listed' | 'delisted';
+export type ProductStatus = 'pending_review' | 'approved' | 'rejected' | 'listed' | 'delisted';
 
 /**
  * ProductStatusUpdate
@@ -566,6 +858,41 @@ export type ProductsPublic = {
 };
 
 /**
+ * QueueEntry
+ */
+export type QueueEntry = {
+    /**
+     * Queue Id
+     */
+    queue_id: string;
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Product Version
+     */
+    product_version: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Sale Price
+     */
+    sale_price: string;
+    /**
+     * Submitted By
+     */
+    submitted_by: string | null;
+    /**
+     * Submitted At
+     */
+    submitted_at: string;
+    comparison: ComparisonOverview;
+};
+
+/**
  * Queued
  */
 export type Queued = {
@@ -615,6 +942,131 @@ export type QuotePublic = {
      * Error
      */
     error: string | null;
+};
+
+/**
+ * ReviewDecision
+ */
+export type ReviewDecision = {
+    /**
+     * Expected Version
+     */
+    expected_version: number;
+    /**
+     * Queue Id
+     */
+    queue_id: string;
+    /**
+     * Decision
+     */
+    decision: 'approved' | 'rejected';
+    /**
+     * Comment
+     */
+    comment?: string | null;
+};
+
+/**
+ * ReviewPage[QueueEntry]
+ */
+export type ReviewPage_QueueEntry_ = {
+    /**
+     * Data
+     */
+    data: Array<QueueEntry>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * ReviewPage[ReviewPublic]
+ */
+export type ReviewPage_ReviewPublic_ = {
+    /**
+     * Data
+     */
+    data: Array<ReviewPublic>;
+    /**
+     * Count
+     */
+    count: number;
+};
+
+/**
+ * ReviewPublic
+ */
+export type ReviewPublic = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Queue Id
+     */
+    queue_id: string;
+    /**
+     * Product Version
+     */
+    product_version: number;
+    /**
+     * Submitted By
+     */
+    submitted_by: string | null;
+    /**
+     * Submitted At
+     */
+    submitted_at: string;
+    /**
+     * Reviewed By
+     */
+    reviewed_by: string | null;
+    /**
+     * Reviewer Ref
+     */
+    reviewer_ref: string;
+    /**
+     * Reviewed At
+     */
+    reviewed_at: string;
+    /**
+     * Decision
+     */
+    decision: 'approved' | 'rejected';
+    /**
+     * Comment
+     */
+    comment: string | null;
+};
+
+/**
+ * ReviewResult
+ */
+export type ReviewResult = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Status
+     */
+    status: 'approved' | 'rejected';
+    /**
+     * Version
+     */
+    version: number;
+    review: ReviewPublic;
+};
+
+/**
+ * ReviewSubmission
+ */
+export type ReviewSubmission = {
+    /**
+     * Expected Version
+     */
+    expected_version: number;
 };
 
 /**
@@ -731,6 +1183,28 @@ export type SelectionRunPublic = {
      * Error
      */
     error: string | null;
+};
+
+/**
+ * SubmittedReview
+ */
+export type SubmittedReview = {
+    /**
+     * Product Id
+     */
+    product_id: string;
+    /**
+     * Status
+     */
+    status?: 'pending_review';
+    /**
+     * Version
+     */
+    version: number;
+    /**
+     * Queue Id
+     */
+    queue_id: string;
 };
 
 /**
@@ -1636,6 +2110,14 @@ export type productsReadProductsData = {
     path?: never;
     query?: {
         /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
          * Q
          */
         q?: string | null;
@@ -1651,14 +2133,6 @@ export type productsReadProductsData = {
          * Status
          */
         status?: ProductStatus | null;
-        /**
-         * Skip
-         */
-        skip?: number;
-        /**
-         * Limit
-         */
-        limit?: number;
     };
     url: '/api/v1/products/';
 };
@@ -2413,6 +2887,343 @@ export type comparisonReadPriceHistoryResponses = {
 };
 
 export type comparisonReadPriceHistoryResponse = comparisonReadPriceHistoryResponses[keyof comparisonReadPriceHistoryResponses];
+
+export type reviewsReadReviewQueueData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Q
+         */
+        q?: string | null;
+        /**
+         * Category
+         */
+        category?: string | null;
+        /**
+         * Source Platform
+         */
+        source_platform?: string | null;
+        /**
+         * Product Id
+         */
+        product_id?: string | null;
+    };
+    url: '/api/v1/reviews/queue/';
+};
+
+export type reviewsReadReviewQueueErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type reviewsReadReviewQueueError = reviewsReadReviewQueueErrors[keyof reviewsReadReviewQueueErrors];
+
+export type reviewsReadReviewQueueResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewPage_QueueEntry_;
+};
+
+export type reviewsReadReviewQueueResponse = reviewsReadReviewQueueResponses[keyof reviewsReadReviewQueueResponses];
+
+export type reviewsReadReviewHistoryData = {
+    body?: never;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Decision
+         */
+        decision?: 'approved' | 'rejected' | null;
+    };
+    url: '/api/v1/products/{product_id}/reviews/';
+};
+
+export type reviewsReadReviewHistoryErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type reviewsReadReviewHistoryError = reviewsReadReviewHistoryErrors[keyof reviewsReadReviewHistoryErrors];
+
+export type reviewsReadReviewHistoryResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewPage_ReviewPublic_;
+};
+
+export type reviewsReadReviewHistoryResponse = reviewsReadReviewHistoryResponses[keyof reviewsReadReviewHistoryResponses];
+
+export type reviewsDecideReviewData = {
+    body: ReviewDecision;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/reviews/';
+};
+
+export type reviewsDecideReviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type reviewsDecideReviewError = reviewsDecideReviewErrors[keyof reviewsDecideReviewErrors];
+
+export type reviewsDecideReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: ReviewResult;
+};
+
+export type reviewsDecideReviewResponse = reviewsDecideReviewResponses[keyof reviewsDecideReviewResponses];
+
+export type reviewsSubmitReviewData = {
+    body: ReviewSubmission;
+    path: {
+        /**
+         * Product Id
+         */
+        product_id: string;
+    };
+    query?: never;
+    url: '/api/v1/products/{product_id}/submit-review';
+};
+
+export type reviewsSubmitReviewErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type reviewsSubmitReviewError = reviewsSubmitReviewErrors[keyof reviewsSubmitReviewErrors];
+
+export type reviewsSubmitReviewResponses = {
+    /**
+     * Successful Response
+     */
+    200: SubmittedReview;
+};
+
+export type reviewsSubmitReviewResponse = reviewsSubmitReviewResponses[keyof reviewsSubmitReviewResponses];
+
+export type listingReadTasksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Batch Id
+         */
+        batch_id?: string | null;
+        /**
+         * Product Id
+         */
+        product_id?: string | null;
+        /**
+         * Platform
+         */
+        platform?: 'taobao' | 'pinduoduo' | 'jd' | '1688' | null;
+        /**
+         * Provider
+         */
+        provider?: 'mock' | 'real' | null;
+        /**
+         * Status
+         */
+        status?: 'queued' | 'running' | 'succeeded' | 'failed' | null;
+    };
+    url: '/api/v1/listing/tasks/';
+};
+
+export type listingReadTasksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type listingReadTasksError = listingReadTasksErrors[keyof listingReadTasksErrors];
+
+export type listingReadTasksResponses = {
+    /**
+     * Successful Response
+     */
+    200: ListingPage_ListingTaskPublic_;
+};
+
+export type listingReadTasksResponse = listingReadTasksResponses[keyof listingReadTasksResponses];
+
+export type listingCreateTasksData = {
+    body: ListingCreate;
+    headers: {
+        /**
+         * Idempotency-Key
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/listing/tasks/';
+};
+
+export type listingCreateTasksErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type listingCreateTasksError = listingCreateTasksErrors[keyof listingCreateTasksErrors];
+
+export type listingCreateTasksResponses = {
+    /**
+     * Successful Response
+     */
+    202: ListingBatch;
+};
+
+export type listingCreateTasksResponse = listingCreateTasksResponses[keyof listingCreateTasksResponses];
+
+export type listingReadTaskData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/listing/tasks/{task_id}';
+};
+
+export type listingReadTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type listingReadTaskError = listingReadTaskErrors[keyof listingReadTaskErrors];
+
+export type listingReadTaskResponses = {
+    /**
+     * Successful Response
+     */
+    200: ListingTaskPublic;
+};
+
+export type listingReadTaskResponse = listingReadTaskResponses[keyof listingReadTaskResponses];
+
+export type listingReadAttemptsData = {
+    body?: never;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: {
+        /**
+         * Skip
+         */
+        skip?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/listing/tasks/{task_id}/attempts';
+};
+
+export type listingReadAttemptsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type listingReadAttemptsError = listingReadAttemptsErrors[keyof listingReadAttemptsErrors];
+
+export type listingReadAttemptsResponses = {
+    /**
+     * Successful Response
+     */
+    200: ListingPage_ListingAttemptPublic_;
+};
+
+export type listingReadAttemptsResponse = listingReadAttemptsResponses[keyof listingReadAttemptsResponses];
+
+export type listingRetryTaskData = {
+    body: ListingRetry;
+    path: {
+        /**
+         * Task Id
+         */
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/listing/tasks/{task_id}/retry';
+};
+
+export type listingRetryTaskErrors = {
+    /**
+     * Validation Error
+     */
+    422: HTTPValidationError;
+};
+
+export type listingRetryTaskError = listingRetryTaskErrors[keyof listingRetryTaskErrors];
+
+export type listingRetryTaskResponses = {
+    /**
+     * Successful Response
+     */
+    202: ListingQueued;
+};
+
+export type listingRetryTaskResponse = listingRetryTaskResponses[keyof listingRetryTaskResponses];
 
 export type privateCreateUserData = {
     body: PrivateUserCreate;

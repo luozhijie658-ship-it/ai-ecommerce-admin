@@ -215,6 +215,7 @@ test("Failed batches show the worker error and a rounded 10.00% alone does not t
     name: "无效报价",
     id: crypto.randomUUID(),
     status: "approved",
+    version: 2,
     created_at: now,
     updated_at: now,
   }
