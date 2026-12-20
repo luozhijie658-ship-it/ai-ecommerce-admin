@@ -1,14 +1,14 @@
 """Read the frozen target set, obtain quotes outside a transaction and compare prices."""
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import literal
-from sqlmodel import Session, col, func, select
+from sqlmodel import Session, col, func, or_, select
 
 from app import providers
 from app.models import (
@@ -20,6 +20,7 @@ from app.models import (
 
 ANOMALY_THRESHOLD = Decimal("0.50")
 LOW_PRICE_THRESHOLD = Decimal("0.10")
+ACTIVE = ("queued", "running")
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,67 @@ class PriceMetrics(BaseModel):
     price_diff_pct: Decimal | None = None
     low_price_alert: bool = False
     has_anomaly: bool
+
+
+@dataclass
+class CurrentComparison:
+    latest: ComparisonRun | None = None
+    active_id: UUID | None = None
+    rows: list[tuple[PriceSnapshot, ComparisonTarget]] = field(default_factory=list)
+
+
+def current_comparisons(
+    session: Session, product_ids: Sequence[UUID], provider: str
+) -> dict[UUID, CurrentComparison]:
+    """Load each product's latest finished and active run together, then page quotes."""
+    comparisons = {product_id: CurrentComparison() for product_id in product_ids}
+    if not comparisons:
+        return comparisons
+    latest_ids = (
+        select(ComparisonRun.id)
+        .distinct(col(ComparisonRun.product_id))
+        .where(
+            col(ComparisonRun.product_id).in_(product_ids),
+            ComparisonRun.provider == provider,
+            col(ComparisonRun.finished_at).is_not(None),
+        )
+        .order_by(
+            col(ComparisonRun.product_id),
+            col(ComparisonRun.created_at).desc(),
+            col(ComparisonRun.id).desc(),
+        )
+        .correlate(None)
+    )
+    runs = session.exec(
+        select(ComparisonRun).where(
+            col(ComparisonRun.product_id).in_(product_ids),
+            or_(
+                col(ComparisonRun.status).in_(ACTIVE),
+                col(ComparisonRun.id).in_(latest_ids),
+            ),
+        )
+    )
+    finished = []
+    for run in runs:
+        comparison = comparisons[run.product_id]
+        if run.status in ACTIVE:
+            comparison.active_id = run.id
+        else:
+            comparison.latest = run
+            finished.append(run.id)
+    if finished:
+        rows = session.exec(
+            select(PriceSnapshot, ComparisonTarget)
+            .join(ComparisonTarget, col(PriceSnapshot.target_id) == ComparisonTarget.id)
+            .where(
+                col(PriceSnapshot.run_id).in_(finished),
+                col(ComparisonTarget.enabled).is_(True),
+            )
+            .order_by(col(ComparisonTarget.created_at), col(ComparisonTarget.id))
+        )
+        for snapshot, target in rows:
+            comparisons[snapshot.product_id].rows.append((snapshot, target))
+    return comparisons
 
 
 def price_metrics(

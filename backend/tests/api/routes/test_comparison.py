@@ -14,6 +14,7 @@ from app import providers
 from app.core.config import settings
 from app.models import ComparisonRun, ComparisonTarget, PriceSnapshot
 from app.worker import run_once
+from tests.utils.products import approve_product, queue_entry
 from tests.utils.utils import random_lower_string
 
 PRODUCTS = f"{settings.API_V1_STR}/products/"
@@ -68,6 +69,14 @@ class ComparisonAPI:
         assert r.status_code == 200
         data = r.json()
         assert isinstance(data, dict)
+        entry = queue_entry(
+            self.client, self.operator, self.product_url.rsplit("/", 1)[-1]
+        )
+        assert entry["comparison"] == {
+            key: value
+            for key, value in data.items()
+            if key not in ("quotes", "sale_price", "product_id")
+        }
         return data
 
     def history(self, **params: str | int) -> dict[str, Any]:
@@ -465,7 +474,9 @@ def test_product_lifecycle_and_cascade(api: ComparisonAPI) -> None:
     api.bind(JD)
     client, admin = api.client, api.admin
     for status in ("pending_review", "approved", "listed", "delisted"):
-        if status != "pending_review":
+        if status == "approved":
+            approve_product(client, admin, api.product_url.rsplit("/", 1)[-1])
+        elif status != "pending_review":
             r = client.patch(
                 f"{api.product_url}/status", headers=admin, json={"status": status}
             )

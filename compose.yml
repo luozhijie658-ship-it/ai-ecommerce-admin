@@ -5,6 +5,7 @@ x-backend-settings: &backend-settings
   FIRST_SUPERUSER_PASSWORD: ${FIRST_SUPERUSER_PASSWORD:?Variable not set}
   DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Variable not set}@db:5432/app
   COMPARISON_PROVIDER: ${COMPARISON_PROVIDER:-mock}
+  LISTING_PROVIDER: ${LISTING_PROVIDER:-mock}
 
 services:
 

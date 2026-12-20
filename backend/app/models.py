@@ -15,6 +15,7 @@ from pydantic import (
 from pydantic import Field as PydanticField
 from pydantic_core import MISSING
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     ColumnElement,
     DateTime,
@@ -30,6 +31,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, Relationship, SQLModel
 from sqlmodel._compat import SQLModelConfig
 
@@ -163,6 +165,7 @@ class ItemsPublic(SQLModel):
 class ProductStatus(StrEnum):
     PENDING_REVIEW = "pending_review"
     APPROVED = "approved"
+    REJECTED = "rejected"
     LISTED = "listed"
     DELISTED = "delisted"
 
@@ -260,9 +263,10 @@ class Product(ProductBase, table=True):
         CheckConstraint("cost_price >= 0", name="ck_products_cost_price"),
         CheckConstraint("sale_price >= 0", name="ck_products_sale_price"),
         CheckConstraint(
-            "status IN ('pending_review', 'approved', 'listed', 'delisted')",
+            "status IN ('pending_review', 'approved', 'rejected', 'listed', 'delisted')",
             name="ck_products_status",
         ),
+        CheckConstraint("version >= 1", name="ck_products_version"),
         Index("ix_products_created_at_id", "created_at", "id"),
         Index(
             "ix_products_selection_lookup",
@@ -277,6 +281,9 @@ class Product(ProductBase, table=True):
         sa_type=string_enum(ProductStatus),
         sa_column_kwargs={"server_default": ProductStatus.PENDING_REVIEW.value},
         index=True,
+    )
+    version: int = Field(
+        default=1, sa_type=BigInteger(), sa_column_kwargs={"server_default": "1"}
     )
     created_at: datetime = Field(
         default_factory=get_datetime_utc, sa_type=DateTime(timezone=True)
@@ -294,6 +301,7 @@ class Product(ProductBase, table=True):
 class ProductPublic(ProductBase):
     id: uuid.UUID
     status: ProductStatus
+    version: int = Field(ge=1)
     created_at: datetime
     updated_at: datetime
 
@@ -640,6 +648,230 @@ class PriceSnapshot(SQLModel, table=True):
     reference_price: Decimal | None = Field(default=None, sa_type=Numeric(12, 2))
     state: str = Field(max_length=16)
     error: str | None = Field(default=None, max_length=500)
+
+
+class ReviewQueue(SQLModel, table=True):
+    __tablename__ = "review_queue"
+    __table_args__ = (
+        UniqueConstraint("product_id", name="uq_review_queue_product"),
+        CheckConstraint("product_version >= 1", name="ck_review_queue_version"),
+        Index("ix_review_queue_submitted", "submitted_at", "id"),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    product_id: uuid.UUID = Field(foreign_key="products.id", ondelete="CASCADE")
+    product_version: int = Field(sa_type=BigInteger())
+    submitted_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    submitted_at: datetime = Field(sa_type=DateTime(timezone=True))
+
+
+class ReviewRecord(SQLModel, table=True):
+    __tablename__ = "review_records"
+    __table_args__ = (
+        UniqueConstraint("queue_id", name="uq_review_records_queue"),
+        UniqueConstraint(
+            "product_ref", "product_version", name="uq_review_records_version"
+        ),
+        CheckConstraint("product_version >= 1", name="ck_review_records_version"),
+        CheckConstraint(
+            "product_id IS NULL OR product_id = product_ref",
+            name="ck_review_records_product",
+        ),
+        CheckConstraint(
+            "reviewed_by IS NULL OR reviewed_by = reviewer_ref",
+            name="ck_review_records_reviewer",
+        ),
+        CheckConstraint("reviewed_at >= submitted_at", name="ck_review_records_times"),
+        CheckConstraint(
+            "decision IN ('approved','rejected')", name="ck_review_records_decision"
+        ),
+        CheckConstraint(
+            "(decision <> 'rejected' OR comment IS NOT NULL) AND "
+            "comment <> '' AND comment !~ '^[[:space:]]|[[:space:]]$'",
+            name="ck_review_records_comment",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(product_snapshot) = 'object' AND product_snapshot ?& "
+            "ARRAY['name','category','image_url','cost_price','sale_price','source_platform']",
+            name="ck_review_records_snapshot",
+        ),
+        Index(
+            "ix_review_records_product", "product_ref", desc("reviewed_at"), desc("id")
+        ),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    queue_id: uuid.UUID
+    product_id: uuid.UUID | None = Field(
+        default=None, foreign_key="products.id", ondelete="SET NULL"
+    )
+    product_ref: uuid.UUID
+    product_version: int = Field(sa_type=BigInteger())
+    product_snapshot: dict[str, Any] = Field(sa_type=JSONB())
+    submitted_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    submitted_at: datetime = Field(sa_type=DateTime(timezone=True))
+    reviewed_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    reviewer_ref: uuid.UUID
+    reviewed_at: datetime = Field(sa_type=DateTime(timezone=True))
+    decision: str = Field(max_length=16)
+    comment: str | None = Field(default=None, max_length=500)
+
+
+class ListingFields(SQLModel):
+    requested_by: uuid.UUID | None = Field(
+        default=None, foreign_key="user.id", ondelete="SET NULL"
+    )
+    queued_at: datetime = Field(sa_type=DateTime(timezone=True))
+    status: str = Field(
+        default="queued", max_length=16, sa_column_kwargs={"server_default": "queued"}
+    )
+    outcome_unknown: bool = Field(
+        default=False, sa_column_kwargs={"server_default": "false"}
+    )
+
+
+def _listing_constraints(table: str) -> tuple[CheckConstraint, ...]:
+    return (
+        CheckConstraint(
+            "status IN ('queued','running','succeeded','failed')",
+            name=f"ck_{table}_status",
+        ),
+        CheckConstraint("attempt_no >= 1", name=f"ck_{table}_attempt"),
+        CheckConstraint(
+            "NOT outcome_unknown OR status = 'failed'", name=f"ck_{table}_outcome"
+        ),
+    )
+
+
+LISTING_ACTIVE = "status IN ('queued','running') OR outcome_unknown"
+
+
+class ListingTask(ListingFields, table=True):
+    __tablename__ = "listing_tasks"
+    __table_args__ = (
+        *_listing_constraints("listing_tasks"),
+        UniqueConstraint("batch_id", "product_ref", name="uq_listing_tasks_batch"),
+        UniqueConstraint(
+            "product_ref",
+            "approved_version",
+            "platform",
+            name="uq_listing_tasks_version",
+        ),
+        CheckConstraint(
+            "product_id IS NULL OR product_id = product_ref",
+            name="ck_listing_tasks_product",
+        ),
+        CheckConstraint(
+            f"product_id IS NOT NULL OR NOT ({LISTING_ACTIVE})",
+            name="ck_listing_tasks_active",
+        ),
+        CheckConstraint("approved_version >= 1", name="ck_listing_tasks_version"),
+        CheckConstraint(
+            f"platform IN {PLATFORMS_SQL}", name="ck_listing_tasks_platform"
+        ),
+        CheckConstraint(
+            "provider IN ('mock','real')", name="ck_listing_tasks_provider"
+        ),
+        CheckConstraint("queued_at >= created_at", name="ck_listing_tasks_times"),
+        CheckConstraint(
+            "(external_product_id IS NOT NULL) = (status = 'succeeded') AND "
+            "(external_url IS NOT NULL) = (status = 'succeeded') AND "
+            "external_product_id ~ '[^[:space:]]' AND "
+            "external_url ~* '^https://[^/[:space:]?#]+[^[:space:]]*$'",
+            name="ck_listing_tasks_result",
+        ),
+        CheckConstraint(
+            "CASE WHEN jsonb_typeof(payload) = 'object' THEN "
+            "payload ?& ARRAY['name','category','image_url','sale_price'] AND "
+            "payload - ARRAY['name','category','image_url','sale_price'] = '{}'::jsonb AND "
+            "jsonb_typeof(payload->'name') = 'string' AND "
+            "length(payload->>'name') BETWEEN 1 AND 255 AND "
+            "payload->>'name' !~ '^[[:space:]]|[[:space:]]$' AND "
+            "jsonb_typeof(payload->'category') = 'string' AND "
+            "length(payload->>'category') BETWEEN 1 AND 100 AND "
+            "payload->>'category' !~ '^[[:space:]]|[[:space:]]$' AND "
+            "(jsonb_typeof(payload->'image_url') = 'null' OR "
+            "(jsonb_typeof(payload->'image_url') = 'string' AND "
+            "length(payload->>'image_url') <= 2048 AND "
+            "payload->>'image_url' ~* '^https?://[^/[:space:]?#]+[^[:space:]]*$')) AND "
+            "jsonb_typeof(payload->'sale_price') = 'string' AND "
+            "payload->>'sale_price' ~ '^[0-9]{1,10}[.][0-9]{2}$' ELSE FALSE END",
+            name="ck_listing_tasks_payload",
+        ),
+        Index(
+            "ix_listing_tasks_queued",
+            "queued_at",
+            "id",
+            postgresql_where=text("status = 'queued'"),
+        ),
+        Index("ix_listing_tasks_created", desc("created_at"), desc("id")),
+        Index(
+            "ix_listing_tasks_product", "product_ref", desc("created_at"), desc("id")
+        ),
+        Index(
+            "uq_listing_tasks_active",
+            "product_id",
+            unique=True,
+            postgresql_where=text(LISTING_ACTIVE),
+        ),
+    )
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    batch_id: uuid.UUID
+    product_id: uuid.UUID | None = Field(
+        default=None, foreign_key="products.id", ondelete="SET NULL"
+    )
+    product_ref: uuid.UUID
+    approved_version: int = Field(sa_type=BigInteger())
+    platform: str = Field(max_length=32)
+    provider: str = Field(
+        default="mock", max_length=16, sa_column_kwargs={"server_default": "mock"}
+    )
+    payload: dict[str, Any] = Field(sa_type=JSONB())
+    created_at: datetime = Field(sa_type=DateTime(timezone=True))
+    attempt_no: int = Field(default=1, sa_column_kwargs={"server_default": "1"})
+    external_product_id: str | None = Field(default=None, max_length=128)
+    external_url: str | None = Field(default=None, max_length=2048)
+
+
+class ListingAttempt(ListingFields, table=True):
+    __tablename__ = "listing_attempts"
+    __table_args__ = (
+        *_listing_constraints("listing_attempts"),
+        CheckConstraint(
+            "(started_at IS NULL) = (status = 'queued') AND "
+            "(finished_at IS NULL) = (status IN ('queued','running')) AND "
+            "(started_at IS NULL OR started_at >= queued_at) AND "
+            "(finished_at IS NULL OR finished_at >= started_at)",
+            name="ck_listing_attempts_times",
+        ),
+        CheckConstraint(
+            "(error_code IS NOT NULL) = (status = 'failed') AND "
+            "(error_message IS NOT NULL) = (status = 'failed') AND "
+            "error_code ~ '[^[:space:]]' AND error_message ~ '[^[:space:]]'",
+            name="ck_listing_attempts_error",
+        ),
+        Index(
+            "ix_listing_attempts_running",
+            "started_at",
+            postgresql_where=text("status = 'running'"),
+        ),
+    )
+
+    task_id: uuid.UUID = Field(
+        primary_key=True, foreign_key="listing_tasks.id", ondelete="RESTRICT"
+    )
+    attempt_no: int = Field(primary_key=True)
+    started_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    finished_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    error_code: str | None = Field(default=None, max_length=64)
+    error_message: str | None = Field(default=None, max_length=500)
 
 
 # Generic message

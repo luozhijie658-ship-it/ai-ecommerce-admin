@@ -1,7 +1,5 @@
 """Exercise the two automation revisions on disposable PostgreSQL databases."""
 
-from decimal import Decimal
-
 import psycopg
 import pytest
 from alembic import command
@@ -18,7 +16,6 @@ from app.models import (
     User,
     UserRole,
 )
-from app.selection import import_candidate
 from tests.utils.utils import random_email, random_lower_string
 
 PRODUCTS = "e604155d1b6e"
@@ -54,15 +51,18 @@ def test_round_trip_preserves_existing_and_imported_products(
         )
         operator = User(email=random_email(), hashed_password=random_lower_string())
         item = Item(title="Keep", owner_id=operator.id)
-        product = Product(
-            name="Book",
-            category="Books",
-            cost_price=Decimal("5.00"),
-            sale_price=Decimal("8.00"),
-            source_platform="jd",
-            status=ProductStatus.LISTED,
+        session.add_all([admin, operator, item])
+        # These historical schemas predate products.version and review_queue.
+        product_id = (
+            session.connection()
+            .exec_driver_sql("""
+            INSERT INTO products
+                (id, name, category, cost_price, sale_price, source_platform, status, created_at, updated_at)
+            VALUES (gen_random_uuid(), 'Book', 'Books', 5, 8, 'jd', 'listed', now(), now())
+            RETURNING id
+        """)
+            .scalar_one()
         )
-        session.add_all([admin, operator, item, product])
         session.commit()
 
     command.upgrade(config, SELECTION)
@@ -85,10 +85,20 @@ def test_round_trip_preserves_existing_and_imported_products(
             prices="cost_price=-1",
             external="external_id=' '",
         )
-    with Session(migration_engine) as session:
-        candidate_id = session.exec(select(SelectionCandidate.id)).one()
-        imported_id = import_candidate(session, candidate_id, operator.id).id
-        session.commit()
+        imported_id = conn.exec_driver_sql(
+            """
+            WITH imported AS (
+                INSERT INTO products
+                    (id, name, category, cost_price, sale_price, source_platform, created_at, updated_at)
+                SELECT gen_random_uuid(), name, category, cost_price, sale_price, source_platform, now(), now()
+                FROM selection_candidates RETURNING id
+            )
+            UPDATE selection_candidates
+            SET product_id = imported.id, imported_at = now(), imported_by = %s
+            FROM imported RETURNING product_id
+        """,
+            (operator.id,),
+        ).scalar_one()
 
     command.upgrade(config, COMPARISON)
     assert (
@@ -139,7 +149,7 @@ def test_round_trip_preserves_existing_and_imported_products(
             operator.id,
         )
         assert {(p.id, p.name, p.status) for p in session.exec(select(Product))} == {
-            (product.id, "Book", ProductStatus.LISTED),
+            (product_id, "Book", ProductStatus.LISTED),
             (imported_id, "Cup", ProductStatus.PENDING_REVIEW),
         }
         assert not session.exec(select(SelectionCandidate)).all()

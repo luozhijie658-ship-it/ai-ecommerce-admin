@@ -10,17 +10,9 @@ from sqlmodel import Session
 
 from app.core.config import settings
 from app.models import Product, ProductStatus, get_datetime_utc
+from tests.utils.products import PRODUCT, PRODUCTS, approve_product, queue_entry
 from tests.utils.user import authentication_token_from_email
 from tests.utils.utils import random_email, random_lower_string
-
-PRODUCTS = f"{settings.API_V1_STR}/products/"
-PRODUCT = {
-    "name": "白瓷马克杯",
-    "category": "杯具",
-    "source_platform": "1688",
-    "cost_price": "12.50",
-    "sale_price": "29.90",
-}
 
 
 @pytest.fixture
@@ -61,6 +53,7 @@ def test_shared_product_lifecycle(
     url = PRODUCTS + product["id"]
     assert uuid.UUID(product["id"])
     assert product["status"] == "pending_review"
+    assert product["version"] == 1
     assert product["image_url"] is None
     assert product["created_at"] == product["updated_at"]
     assert datetime.fromisoformat(product["created_at"]).utcoffset() == timedelta(0)
@@ -77,12 +70,40 @@ def test_shared_product_lifecycle(
     assert client.delete(url, headers=operator).status_code == 403
     assert client.get(url, headers=admin).json() == product
 
-    for target in ("approved", "listed", "delisted", "listed", "delisted"):
-        headers = admin if target == "approved" else operator
-        response = client.patch(status_url, headers=headers, json={"status": target})
+    for target in (
+        "approved",
+        "listed",
+        "delisted",
+        "pending_review",
+        "approved",
+        "listed",
+        "delisted",
+    ):
+        if target == "approved":
+            approve_product(client, admin, product["id"])
+            response = client.get(url, headers=admin)
+        elif target == "pending_review":
+            assert (
+                client.patch(
+                    status_url, headers=operator, json={"status": "listed"}
+                ).status_code
+                == 409
+            )
+            response = client.post(
+                f"{url}/submit-review",
+                headers=operator,
+                json={"expected_version": product["version"]},
+            )
+            assert response.status_code == 200
+            response = client.get(url, headers=operator)
+        else:
+            response = client.patch(
+                status_url, headers=operator, json={"status": target}
+            )
         assert response.status_code == 200
         updated = response.json()
         assert updated["status"] == target
+        assert updated["version"] == product["version"] + 1
         assert updated["created_at"] == product["created_at"]
         assert datetime.fromisoformat(updated["updated_at"]) > datetime.fromisoformat(
             product["updated_at"]
@@ -118,10 +139,11 @@ def test_product_survives_creator_deletion(
 @pytest.mark.parametrize(
     ("current", "allowed"),
     [
-        ("pending_review", "approved"),
+        ("pending_review", None),
+        ("rejected", None),
         ("approved", "listed"),
         ("listed", "delisted"),
-        ("delisted", "listed"),
+        ("delisted", None),
     ],
 )
 def test_admin_transition_matrix(
@@ -129,7 +151,7 @@ def test_admin_transition_matrix(
     db: Session,
     superuser_token_headers: dict[str, str],
     current: str,
-    allowed: str,
+    allowed: str | None,
 ) -> None:
     product = Product.model_validate({**PRODUCT, "status": current})
     url = PRODUCTS + str(product.id)
@@ -145,9 +167,12 @@ def test_admin_transition_matrix(
             )
             assert response.status_code == 409
             assert client.get(url, headers=headers).json() == original
-    response = client.patch(f"{url}/status", headers=headers, json={"status": allowed})
-    assert response.status_code == 200
-    assert response.json()["status"] == allowed
+    if allowed:
+        response = client.patch(
+            f"{url}/status", headers=headers, json={"status": allowed}
+        )
+        assert response.status_code == 200
+        assert response.json()["status"] == allowed
 
 
 @pytest.mark.parametrize(
@@ -176,12 +201,17 @@ def test_actual_edits_require_new_review(
     assert pending["status"] == "pending_review"
     assert pending["image_url"] == image["image_url"]
     assert pending["updated_at"] != pending["created_at"]
-    targets = (
-        ["approved"] if current == "approved" else ["approved", "listed", "delisted"]
-    )
-    for target in targets:
-        before = client.patch(status_url, headers=admin, json={"status": target}).json()
-        assert before["status"] == target
+    approve_product(client, admin, pending["id"])
+    if current == "delisted":
+        for target in ("listed", "delisted"):
+            assert (
+                client.patch(
+                    status_url, headers=admin, json={"status": target}
+                ).status_code
+                == 200
+            )
+    before = client.get(product_url, headers=admin).json()
+    assert before["status"] == current
 
     headers = operator if current == "approved" else admin
     same = {"name": f" {PRODUCT['name']} ", "cost_price": "12.5"}
@@ -194,8 +224,13 @@ def test_actual_edits_require_new_review(
         **before,
         **change,
         "status": "pending_review",
+        "version": before["version"] + 1,
         "updated_at": updated["updated_at"],
     }
+    assert (
+        queue_entry(client, headers, updated["id"])["product_version"]
+        == updated["version"]
+    )
     attempt = client.patch(status_url, headers=operator, json={"status": "listed"})
     assert attempt.status_code == 409
     assert client.get(product_url, headers=admin).json() == updated
@@ -208,10 +243,7 @@ def test_concurrent_listing_only_succeeds_once(
     normal_user_token_headers: dict[str, str],
 ) -> None:
     url = f"{product_url}/status"
-    approved = client.patch(
-        url, headers=superuser_token_headers, json={"status": "approved"}
-    )
-    assert approved.status_code == 200
+    approve_product(client, superuser_token_headers, product_url.rsplit("/", 1)[-1])
     ready = Barrier(2, timeout=10)
 
     def list_product(headers: dict[str, str]) -> tuple[int, dict[str, Any]]:
@@ -302,6 +334,7 @@ def test_search_filters_and_pagination(
         {"sale_price": "Infinity"},
         {"id": str(uuid.UUID(int=0))},
         {"status": "approved"},
+        {"version": "1"},
         {"created_at": "2025-01-01T00:00:00Z"},
         {"updated_at": "2025-01-01T00:00:00Z"},
     ],

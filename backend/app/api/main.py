@@ -3,9 +3,11 @@ from fastapi import APIRouter
 from app.api.routes import (
     comparison,
     items,
+    listing,
     login,
     private,
     products,
+    reviews,
     selection,
     users,
     utils,
@@ -22,6 +24,8 @@ def create_api_router() -> APIRouter:
     router.include_router(products.router)
     router.include_router(selection.router)
     router.include_router(comparison.router)
+    router.include_router(reviews.router)
+    router.include_router(listing.router)
     if settings.FASTAPI_ENV == "development":
         router.include_router(private.router)
     return router

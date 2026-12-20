@@ -99,6 +99,32 @@ The default `mock` provider uses deterministic samples. Use an isolated database
 
 Both adapters append the path to the configured HTTPS base URL, send a Bearer token, disable redirects and use a 10-second HTTP timeout. Missing configuration or upstream errors produce failed results without a mock fallback. Quotes must match the configured SKU and platform, use CNY and supply a positive `unit_price`. A boolean `spec_changed` flag set to true rejects a changed specification. Recreate the API and worker with `docker compose up -d --wait backend worker` after changing settings.
 
+### Reviews and automated listing
+
+The [review migration](app/alembic/versions/b6e22dc37710_add_reviews.py) follows `b268672fd01a`. It assigns version 1 to existing products and queues only those awaiting review. The [listing migration](app/alembic/versions/33d5ee994f09_add_listing.py) creates empty task and attempt tables. Existing listings remain untouched. Coordinate the client rollout with the [new review API](../docs/api.md#模块-4--人工审核闭环). Direct approval via the status endpoint and direct relisting after delisting are disabled.
+
+In the project root, build the shared image, stop writers and verify a restorable backup of the running database before the migration. Run each command only after the preceding step succeeds.
+
+```sh
+docker compose config --quiet
+docker compose build backend
+docker compose stop worker backend
+# Back up the database and verify the backup before continuing.
+docker compose run --rm --no-deps backend sh -ec 'alembic upgrade head && alembic check && alembic current'
+docker compose up -d --wait backend worker
+docker compose ps backend worker
+```
+
+Both roles can submit approved products to `POST /api/v1/listing/tasks/`. Keep one UUID `Idempotency-Key` per batch and reuse it on network retries. Poll each task for its current status. For a failed task, send its latest `failed_attempt_no` to the [retry endpoint](../docs/api.md#任务执行日志与一键重试). An unknown outcome keeps the product locked for publishing and editing. Retrying that task checks the original platform key before any further publish call.
+
+The API freezes `LISTING_PROVIDER` on submission. The default `mock` uses a bounded process-local receipt cache and deterministic IDs derived from the platform and product UUID. It makes no network requests. The worker processes at most one listing per round alongside selection and comparison. It marks attempts running longer than five minutes as failed with an unknown outcome.
+
+To enable `real`, first register an authorized platform factory in [REAL_ADAPTERS](app/listing_adapters.py). Each adapter must implement asynchronous `publish` and `lookup`, use the task UUID as the idempotency key across retries and reuse the product UUID as the merchant SKU. Both operations have a 10-second deadline. Only return `LookupStatus.ABSENT` after confirming there is no published product for that key and no request in flight. Supply endpoints and credentials exclusively to the worker. Unregistered platforms fail without a mock fallback. Define how to confirm remote delisting before enabling live publication. The manual delist action only updates local status.
+
+Before rolling back, stop submissions, drain active work, reconcile uncertain outcomes and stop all writers. Back up the task and audit history, product versions and platform mappings. Downgrade to `b6e22dc37710` first. Pending or uncertain tasks block this step. Resolve rejected products before downgrading to `b268672fd01a`. A downgrade removes history and cannot undo remote publication.
+
+When restoring history into a re-upgraded schema, restore `review_records`, then `listing_tasks`, then `listing_attempts` in separate data-only restore steps. Multiple table filters in a single `pg_restore` invocation do not guarantee foreign key order. Verify platform mappings and batch keys. If product versions were removed, set each existing product version to one more than the maximum of its backed-up version, reviewed versions and approved listing versions. Synchronize pending queue versions before restarting writers. See the [recovery procedure](../docs/schema.md#模块-45-的迁移与回退).
+
 ### Create an example operator
 
 On an empty user table, initialization creates one active administrator from `FIRST_SUPERUSER` and `FIRST_SUPERUSER_PASSWORD`. On subsequent starts it preserves existing roles and emails. Public signup is disabled. Use an administrator's token to create accounts through `POST /api/v1/users/`. If omitted, `role` defaults to `operator`.

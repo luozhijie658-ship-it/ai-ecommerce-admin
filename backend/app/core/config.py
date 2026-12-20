@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     COMPARISON_PROVIDER: Literal["mock", "real"] = "mock"
     COMPARISON_API_BASE_URL: str = ""
     COMPARISON_API_KEY: SecretStr = SecretStr("")
+    LISTING_PROVIDER: Literal["mock", "real"] = "mock"
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

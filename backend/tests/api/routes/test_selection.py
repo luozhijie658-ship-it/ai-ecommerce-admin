@@ -17,6 +17,7 @@ from app import providers, selection
 from app.core.config import settings
 from app.models import SelectionCandidate, SelectionCandidateKey
 from app.worker import run_once
+from tests.utils.products import QUEUE, approve_product, queue_entry
 from tests.utils.user import authentication_token_from_email
 from tests.utils.utils import random_email, random_lower_string
 
@@ -574,6 +575,10 @@ def test_concurrent_import_retries_and_review_lifecycle(
     with ThreadPoolExecutor(max_workers=2) as pool:
         product, retry = pool.map(attempt, [admin, operator])
     assert product == retry and product["status"] == "pending_review"
+    entry = queue_entry(client, operator, product["id"])
+    assert entry["product_version"] == product["version"] == 1
+    assert client.post(url, headers=operator).json() == product
+    assert queue_entry(client, operator, product["id"]) == entry
     for field in (
         "name",
         "category",
@@ -607,13 +612,16 @@ def test_concurrent_import_retries_and_review_lifecycle(
         ).status_code
         == 409
     )
-    for status, headers in (
-        ("approved", admin),
-        ("listed", operator),
-        ("delisted", operator),
-    ):
+    approve_product(client, admin, product["id"])
+    approved = client.get(product_url, headers=admin).json()
+    assert (
+        approved["status"] == "approved"
+        and client.post(url, headers=operator).json() == approved
+    )
+    assert client.get(QUEUE, headers=admin, params=params).json()["count"] == 0
+    for status in ("listed", "delisted"):
         current = client.patch(
-            status_url, headers=headers, json={"status": status}
+            status_url, headers=operator, json={"status": status}
         ).json()
         assert current["status"] == status
         assert client.post(url, headers=operator).json() == current
@@ -622,7 +630,9 @@ def test_concurrent_import_retries_and_review_lifecycle(
     ).json()
     assert changed["status"] == "pending_review"
     assert client.post(url, headers=admin).json() == changed
+    assert queue_entry(client, operator, product["id"])["queue_id"] != entry["queue_id"]
     assert client.delete(product_url, headers=admin).status_code == 200
+    assert client.get(QUEUE, headers=operator, params=params).json()["count"] == 0
     assert client.post(url, headers=operator).status_code == 409
     deleted = client.get(
         CANDIDATES, headers=operator, params={**params, "imported": "true"}
@@ -699,12 +709,18 @@ def test_import_rolls_back_on_link_failure_and_survives_user_deletion(
         event.remove(SelectionCandidate, "before_update", fail)
     params = {"q": candidate["name"]}
     assert client.get(PRODUCTS, headers=headers, params=params).json()["count"] == 0
+    assert client.get(QUEUE, headers=headers, params=params).json()["count"] == 0
     assert client.get(CANDIDATES, headers=headers, params=params).json()["data"] == [
         candidate
     ]
     product = client.post(url, headers=headers).json()
     assert product["status"] == "pending_review"
+    assert queue_entry(client, headers, product["id"])["submitted_by"] is not None
     assert client.delete(ME, headers=headers).status_code == 200
+    assert (
+        queue_entry(client, superuser_token_headers, product["id"])["submitted_by"]
+        is None
+    )
     saved = client.get(
         CANDIDATES, headers=superuser_token_headers, params=params
     ).json()["data"][0]

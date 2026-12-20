@@ -14,7 +14,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-from sqlmodel import Session, col, func, or_, select
+from sqlmodel import Session, col, func, select
 
 from app.api.automation import (
     NO_INPUT,
@@ -33,7 +33,13 @@ from app.api.deps import (
     get_current_user,
 )
 from app.api.routes.products import _get_product
-from app.comparison import PriceMetrics, price_metrics
+from app.comparison import (
+    ACTIVE,
+    CurrentComparison,
+    PriceMetrics,
+    current_comparisons,
+    price_metrics,
+)
 from app.core.config import settings
 from app.models import (
     ComparisonRun,
@@ -47,7 +53,6 @@ router = APIRouter(
     tags=["comparison"],
     dependencies=[Depends(get_current_user)],
 )
-ACTIVE = ("queued", "running")
 FinalStatus = Literal["succeeded", "partial", "failed"]
 QuoteState = Literal["ok", "anomaly", "failed"]
 
@@ -113,14 +118,34 @@ class QuotePublic(BaseModel):
     error: str | None
 
 
-class ComparisonSummary(PriceMetrics):
-    product_id: UUID
-    sale_price: Decimal
+class ComparisonOverview(PriceMetrics):
     provider: Provider
     run_id: UUID | None
     run_status: FinalStatus | None
     refreshed_at: datetime | None
     active_run_id: UUID | None
+
+    @classmethod
+    def from_current(
+        cls, current: CurrentComparison, provider: Provider, sale_price: Decimal
+    ) -> Self:
+        latest = current.latest
+        metrics = price_metrics(sale_price, [s for s, _ in current.rows])
+        return cls.model_validate(
+            {
+                **metrics.model_dump(),
+                "provider": provider,
+                "run_id": latest.id if latest else None,
+                "run_status": latest.status if latest else None,
+                "refreshed_at": latest.finished_at if latest else None,
+                "active_run_id": current.active_id,
+            }
+        )
+
+
+class ComparisonSummary(ComparisonOverview):
+    product_id: UUID
+    sale_price: Decimal
     quotes: list[QuotePublic]
 
 
@@ -294,64 +319,20 @@ def read_comparison_run(
 def read_comparison(session: SessionDep, product_id: UUID) -> ComparisonSummary:
     product = _get_product(session, product_id)
     provider = settings.COMPARISON_PROVIDER
-    # Read both IDs in one statement so completion during polling can't hide a run.
-    latest_id = (
-        select(ComparisonRun.id)
-        .where(
-            ComparisonRun.product_id == product_id,
-            ComparisonRun.provider == provider,
-            col(ComparisonRun.finished_at).is_not(None),
-        )
-        .order_by(col(ComparisonRun.created_at).desc(), col(ComparisonRun.id).desc())
-        .limit(1)
-        .correlate(None)
-        .scalar_subquery()
-    )
-    runs = session.exec(
-        select(ComparisonRun).where(
-            ComparisonRun.product_id == product_id,
-            or_(
-                col(ComparisonRun.status).in_(ACTIVE),
-                col(ComparisonRun.id) == latest_id,
-            ),
-        )
-    ).all()
-    active_id = next((r.id for r in runs if r.status in ACTIVE), None)
-    latest = next((r for r in runs if r.finished_at), None)
-    rows = []
-    if latest:
-        rows = list(
-            session.exec(
-                select(PriceSnapshot, ComparisonTarget)
-                .join(
-                    ComparisonTarget,
-                    col(PriceSnapshot.target_id) == ComparisonTarget.id,
-                )
-                .where(
-                    PriceSnapshot.run_id == latest.id,
-                    col(ComparisonTarget.enabled).is_(True),
-                )
-                .order_by(col(ComparisonTarget.created_at), col(ComparisonTarget.id))
-            )
-        )
-    metrics = price_metrics(product.sale_price, [s for s, _ in rows])
+    current = current_comparisons(session, [product_id], provider)[product_id]
+    overview = ComparisonOverview.from_current(current, provider, product.sale_price)
     return ComparisonSummary.model_validate(
         {
-            **metrics.model_dump(),
+            **overview.model_dump(),
             "product_id": product_id,
             "sale_price": product.sale_price,
-            "provider": provider,
-            "run_id": latest.id if latest else None,
-            "run_status": latest.status if latest else None,
-            "refreshed_at": latest.finished_at if latest else None,
-            "active_run_id": active_id,
             "quotes": [
                 {
                     **s.model_dump(),
                     "platform": t.platform,
                     "external_sku": t.external_sku,
                 }
-                for s, t in rows
+                for s, t in current.rows
             ],
         }
     )

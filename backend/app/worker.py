@@ -1,4 +1,4 @@
-"""PostgreSQL-backed selection scheduler and worker. Run with python -m app.worker."""
+"""PostgreSQL selection, price comparison and listing worker."""
 
 import argparse
 import logging
@@ -9,7 +9,7 @@ from datetime import datetime
 from sqlalchemy import Connection, Engine
 from sqlmodel import Session, col, select
 
-from app import comparison, providers, selection
+from app import comparison, listing_worker, providers, selection
 from app.core.db import engine
 from app.models import (
     RUN_TIMEOUT,
@@ -188,6 +188,7 @@ def run_once(bind: Bind = engine, *, clock: Clock = get_datetime_utc) -> int:
         now = clock()
         _recover(session, SelectionRun, now)
         _recover(session, ComparisonRun, now)
+        listing_worker.recover(session, now)
         selection.schedule_due(session, now)
 
     selection_job = _claim(bind, SelectionRun, clock)
@@ -196,7 +197,8 @@ def run_once(bind: Bind = engine, *, clock: Clock = get_datetime_utc) -> int:
     comparison_job = _claim(bind, ComparisonRun, clock)
     if comparison_job is not None:
         _execute(bind, comparison_job, clock)
-    return int(selection_job is not None) + int(comparison_job is not None)
+    listed = listing_worker.run_once(bind, clock)
+    return int(selection_job is not None) + int(comparison_job is not None) + listed
 
 
 def main() -> None:

@@ -11,10 +11,10 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import Integer, String, column, literal, tuple_, values
 from sqlmodel import Session, col, select
 
+from app import reviews
 from app.models import (
     Product,
     ProductCreate,
-    ProductStatus,
     SelectionCandidate,
     SelectionCandidateKey,
     SelectionRun,
@@ -245,11 +245,7 @@ def import_candidate(session: Session, candidate_id: UUID, user_id: UUID) -> Pro
         raise HTTPException(
             status_code=409, detail="候选资料不符合当前商品校验规则，无法导入"
         ) from None
-    product = Product.model_validate(
-        data, update={"status": ProductStatus.PENDING_REVIEW}
-    )
-    session.add(product)
-    session.flush()
+    product = reviews.create_product(session, data, user_id)
     candidate.product_id = product.id
     candidate.imported_at = get_datetime_utc()
     candidate.imported_by = user_id

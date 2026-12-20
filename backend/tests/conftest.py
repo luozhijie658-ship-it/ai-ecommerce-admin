@@ -55,6 +55,7 @@ def db() -> Generator[Session]:
     with (
         temporary_database() as test_engine,
         Session(test_engine) as session,
+        patch.object(settings, "LISTING_PROVIDER", "mock"),
         patch.object(settings, "SECRET_KEY", secrets.token_urlsafe(32)),
         patch.object(settings, "FIRST_SUPERUSER_PASSWORD", secrets.token_urlsafe(24)),
     ):
