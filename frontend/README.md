@@ -8,14 +8,15 @@ The frontend is built with [Vite](https://vitejs.dev/), [React](https://react.de
 
 ## Quick Start
 
-From the project root, install the dependencies and start the frontend development server:
+From the project root, create the local frontend configuration if it is missing, then install the dependencies and start Vite.
 
 ```bash
+test -f frontend/.env || cp frontend/.env.example frontend/.env
 bun install --frozen-lockfile
 bun run dev
 ```
 
-Then open <http://localhost:5173/> in your browser.
+Then open <http://localhost:5173/> in your browser. The [example](.env.example) points to the local API and Mailpit. Keep secrets out of `VITE_*` variables because Vite exposes them to the browser. The [Docker quick start](../README.md#docker-快速启动) serves the built app without this file.
 
 Run `uv run bash scripts/prestart.sh` and `uv run fastapi dev` from the `backend` directory, with PostgreSQL running in Docker Compose. See [../development.md](../development.md) for the complete setup.
 

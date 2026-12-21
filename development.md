@@ -4,7 +4,9 @@
 
 For local development, run PostgreSQL and Mailpit with Docker Compose, and run the FastAPI and Vite development servers locally.
 
-Start the supporting services:
+Set up the root `.env` as described in the [Docker quick start](README.md#docker-快速启动). For a backend running on the host, also configure `DATABASE_URL` in that local file for the `app` database on `127.0.0.1:5432` using the local PostgreSQL credentials. Set `FASTAPI_ENV=development` for local development.
+
+Start the supporting services.
 
 ```bash
 docker compose up -d db mailpit
@@ -23,9 +25,10 @@ Start the FastAPI development server:
 uv run fastapi dev
 ```
 
-In another terminal, from the project root, install the frontend dependencies and start the Vite development server:
+In another terminal, from the project root, copy the [frontend example](frontend/.env.example) if needed and start the Vite development server.
 
 ```bash
+test -f frontend/.env || cp frontend/.env.example frontend/.env
 bun install
 bun run dev
 ```

@@ -1,3 +1,20 @@
+Copyright (c) 2026 罗志杰
+All Rights Reserved
+
+本项目仅供个人学习、技术交流与求职作品展示使用，未经作者书面许可，禁止用于任何商业用途、二次分发或生产环境商用。
+
+在上述允许的范围内，使用者可以下载、阅读并在本地运行本项目。
+如需其他授权，请联系作者罗志杰（luozhijie658@gmail.com）。
+
+适用范围与上游许可
+------------------
+
+本项目基于 fastapi/full-stack-fastapi-template 二次开发。
+https://github.com/fastapi/full-stack-fastapi-template
+
+上述声明适用于罗志杰享有著作权的新增代码、文档及其他原创内容。
+原模板及其他第三方内容仍按各自的许可证授权。以下保留原模板的版权声明和许可全文。
+
 MIT License
 
 Copyright (c) 2019 Sebastián Ramírez
