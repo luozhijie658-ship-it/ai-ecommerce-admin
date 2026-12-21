@@ -6,7 +6,6 @@ import {
 } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
-
 import type { Body_login_login_access_token as AccessToken } from "@/client"
 import { AuthLayout } from "@/components/Common/AuthLayout"
 import {
@@ -21,13 +20,14 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+import { BRAND_NAME } from "@/lib/brand"
 
 const formSchema = z.object({
-  username: z.email({ message: "Invalid email address" }),
+  username: z.email({ message: "请输入有效的邮箱地址" }),
   password: z
     .string()
-    .min(1, { message: "Password is required" })
-    .min(8, { message: "Password must be at least 8 characters" }),
+    .min(1, { message: "请输入密码" })
+    .min(8, { message: "密码至少需要 8 个字符" }),
 }) satisfies z.ZodType<AccessToken>
 
 type FormData = z.infer<typeof formSchema>
@@ -41,13 +41,7 @@ export const Route = createFileRoute("/login")({
       })
     }
   },
-  head: () => ({
-    meta: [
-      {
-        title: "登录 · 电商管理后台",
-      },
-    ],
-  }),
+  head: () => ({ meta: [{ title: BRAND_NAME }] }),
 })
 
 function Login() {
@@ -71,29 +65,29 @@ function Login() {
     <AuthLayout>
       <Form {...form}>
         <form
+          noValidate
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-6"
         >
           <div className="space-y-2">
-            <h1 className="text-3xl font-semibold tracking-tight">
-              Log in to your account
-            </h1>
+            <h1 className="text-3xl font-semibold tracking-tight">账号登录</h1>
             <p className="text-sm text-muted-foreground">
-              Use the account provided by your administrator.
+              请使用管理员分配的账号登录。
             </p>
           </div>
 
-          <div className="grid gap-4">
+          <div className="grid gap-5">
             <FormField
               control={form.control}
               name="username"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Email</FormLabel>
+                  <FormLabel>邮箱</FormLabel>
                   <FormControl>
                     <Input
                       data-testid="email-input"
-                      placeholder="user@example.com"
+                      className="h-11"
+                      placeholder="请输入邮箱"
                       type="email"
                       autoComplete="username"
                       {...field}
@@ -110,18 +104,19 @@ function Login() {
               render={({ field }) => (
                 <FormItem>
                   <div className="flex items-center">
-                    <FormLabel>Password</FormLabel>
+                    <FormLabel>密码</FormLabel>
                     <RouterLink
                       to="/recover-password"
-                      className="ml-auto text-sm underline-offset-4 hover:underline"
+                      className="ml-auto text-sm font-medium text-primary underline-offset-4 hover:underline"
                     >
-                      Forgot your password?
+                      忘记密码？
                     </RouterLink>
                   </div>
                   <FormControl>
                     <PasswordInput
                       data-testid="password-input"
-                      placeholder="Password"
+                      className="h-11"
+                      placeholder="请输入密码"
                       autoComplete="current-password"
                       {...field}
                     />
@@ -136,7 +131,7 @@ function Login() {
               type="submit"
               loading={loginMutation.isPending}
             >
-              Log In
+              登录
             </LoadingButton>
           </div>
         </form>

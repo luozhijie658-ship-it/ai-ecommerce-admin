@@ -303,7 +303,7 @@ test("Switching to an operator cancels an in-flight export before its response a
     // Stay in the same document so navigation cannot mask a missed cancellation.
     await page.getByTestId("email-input").fill(email)
     await page.getByTestId("password-input").fill(password)
-    await button(page, "Log In").click()
+    await button(page, "登录").click()
     await expect(
       page.getByRole("heading", { name: "经营数据看板" }),
     ).toBeVisible()

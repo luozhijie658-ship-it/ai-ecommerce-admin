@@ -7,10 +7,11 @@ import { Pagination } from "@/components/Automation/Pagination"
 import { QueryState } from "@/components/Automation/QueryState"
 import { Conversation } from "@/components/Support/Conversation"
 import { NewSession, Sessions } from "@/components/Support/Sessions"
+import { BRAND_NAME } from "@/lib/brand"
 
 export const Route = createFileRoute("/_layout/support")({
   component: Support,
-  head: () => ({ meta: [{ title: "AI 智能客服 · 电商管理后台" }] }),
+  head: () => ({ meta: [{ title: `AI 智能客服 · ${BRAND_NAME}` }] }),
 })
 
 const limit = 10

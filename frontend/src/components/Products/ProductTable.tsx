@@ -4,6 +4,7 @@ import type { ProductPublic, ProductStatus } from "@/client"
 import { ListingSubmit } from "@/components/Listing/ListingSubmit"
 import { useListingSelection } from "@/components/Listing/listing"
 import { latestRejectionQuery } from "@/components/Reviews/reviews"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -14,22 +15,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { cn } from "@/lib/utils"
 import { ProductImage } from "./ProductImage"
 import { productTime, statuses } from "./products"
 
 export function ProductBadge({ status }: { status: ProductStatus }) {
-  const { color, label } = statuses[status]
+  const { variant, label } = statuses[status]
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
-        color,
-      )}
-    >
+    <Badge variant={variant}>
       <span className="size-1.5 rounded-full bg-current" />
       {label}
-    </span>
+    </Badge>
   )
 }
 
@@ -264,7 +259,7 @@ export function ProductTable({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="text-teal-700 dark:text-teal-300"
+                        className="text-primary hover:text-primary"
                         disabled={locked}
                         onClick={() => onChangeStatus(product)}
                       >

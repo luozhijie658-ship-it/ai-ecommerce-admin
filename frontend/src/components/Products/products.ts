@@ -5,34 +5,34 @@ import { type ProductStatus, ProductsService } from "@/client"
 export const statuses = {
   pending_review: {
     label: "待审核",
-    color: "bg-amber-500/10 text-amber-800 dark:text-amber-300",
+    variant: "warning",
   },
   rejected: {
     label: "已驳回",
     action: "提交重审",
-    color: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
+    variant: "destructive",
   },
   approved: {
     label: "已通过",
     action: "上架",
-    color: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+    variant: "info",
   },
   listed: {
     label: "已上架",
     action: "下架",
-    color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+    variant: "success",
   },
   delisted: {
     label: "已下架",
     action: "提交审核",
-    color: "bg-muted text-muted-foreground",
+    variant: "secondary",
   },
 } as const satisfies Record<
   ProductStatus,
   {
     label: string
     action?: string
-    color: string
+    variant: string
   }
 >
 

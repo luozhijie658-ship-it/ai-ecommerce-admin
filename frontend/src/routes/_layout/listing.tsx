@@ -4,13 +4,14 @@ import { z } from "zod"
 import { ProductPicker } from "@/components/Listing/ProductPicker"
 import { Tasks } from "@/components/Listing/Tasks"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { BRAND_NAME } from "@/lib/brand"
 
 const id = z.guid().optional().catch(undefined)
 
 export const Route = createFileRoute("/_layout/listing")({
   component: Listing,
   validateSearch: z.object({ batchId: id, productId: id }),
-  head: () => ({ meta: [{ title: "自动上架 · 电商管理后台" }] }),
+  head: () => ({ meta: [{ title: `自动上架 · ${BRAND_NAME}` }] }),
 })
 
 function Listing() {

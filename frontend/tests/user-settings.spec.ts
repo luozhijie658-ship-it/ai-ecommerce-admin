@@ -5,8 +5,11 @@ import { randomEmail, randomPassword } from "./utils/random"
 import { logInUser, logOutUser } from "./utils/user"
 
 test("My profile tab is active by default", async ({ page }) => {
-  await page.goto("/settings")
-  await expect(page.getByRole("tab", { name: "My profile" })).toHaveAttribute(
+  await page.goto("/")
+  await page.getByTestId("user-menu").click()
+  await page.getByRole("menuitem", { name: "个人设置" }).click()
+  await expect(page).toHaveURL("/settings")
+  await expect(page.getByRole("tab", { name: "个人资料" })).toHaveAttribute(
     "aria-selected",
     "true",
   )
@@ -16,13 +19,11 @@ test("Administrators can edit their profile and password only", async ({
   page,
 }) => {
   await page.goto("/settings")
-  for (const tab of ["My profile", "Password"]) {
+  for (const tab of ["个人资料", "修改密码"]) {
     await expect(page.getByRole("tab", { name: tab })).toBeVisible()
   }
-  await expect(page.getByRole("tab", { name: "Danger zone" })).toHaveCount(0)
-  await expect(
-    page.getByRole("button", { name: "Delete Account" }),
-  ).toHaveCount(0)
+  await expect(page.getByRole("tab", { name: "危险操作" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "删除账号" })).toHaveCount(0)
 })
 
 test.describe("Operator account deletion", () => {
@@ -35,12 +36,12 @@ test.describe("Operator account deletion", () => {
     await createUser({ email, password })
     await logInUser(page, email, password)
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "Danger zone" }).click()
-    const open = page.getByRole("button", { name: "Delete Account" })
+    await page.getByRole("tab", { name: "危险操作" }).click()
+    const open = page.getByRole("button", { name: "删除账号" })
     await open.click()
-    await page.getByRole("button", { name: "Cancel" }).click()
+    await page.getByRole("button", { name: "取消" }).click()
     await open.click()
-    await page.getByRole("button", { name: "Delete", exact: true }).click()
+    await page.getByRole("button", { name: "删除", exact: true }).click()
     await expect(page).toHaveURL("/login")
     expect(
       await page.evaluate(() => localStorage.getItem("access_token")),
@@ -62,24 +63,22 @@ test.describe("Edit user profile", () => {
   test.beforeEach(async ({ page }) => {
     await logInUser(page, email, password)
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "My profile" }).click()
+    await page.getByRole("tab", { name: "个人资料" }).click()
   })
 
   test("Operators have a self-deletion option", async ({ page }) => {
-    await page.getByRole("tab", { name: "Danger zone" }).click()
-    await expect(
-      page.getByRole("button", { name: "Delete Account" }),
-    ).toBeVisible()
+    await page.getByRole("tab", { name: "危险操作" }).click()
+    await expect(page.getByRole("button", { name: "删除账号" })).toBeVisible()
   })
 
   test("Edit user name with a valid name", async ({ page }) => {
     const updatedName = "Test User 2"
 
-    await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Full name").fill(updatedName)
-    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByRole("button", { name: "编辑" }).click()
+    await page.getByLabel("姓名").fill(updatedName)
+    await page.getByRole("button", { name: "保存" }).click()
 
-    await expect(page.getByText("User updated successfully")).toBeVisible()
+    await expect(page.getByText("用户信息已更新")).toBeVisible()
     await expect(
       page.locator("form").getByText(updatedName, { exact: true }),
     ).toBeVisible()
@@ -88,11 +87,11 @@ test.describe("Edit user profile", () => {
   test("Edit user email with an invalid email shows error", async ({
     page,
   }) => {
-    await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Email").fill("")
-    await page.locator("body").click()
+    await page.getByRole("button", { name: "编辑" }).click()
+    await page.getByLabel("邮箱").fill("")
+    await page.getByLabel("邮箱").blur()
 
-    await expect(page.getByText("Invalid email address")).toBeVisible()
+    await expect(page.getByText("请输入有效的邮箱地址")).toBeVisible()
   })
 })
 
@@ -107,13 +106,13 @@ test.describe("Edit user email", () => {
     await createUser({ email, password })
     await logInUser(page, email, password)
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "My profile" }).click()
+    await page.getByRole("tab", { name: "个人资料" }).click()
 
-    await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Email").fill(updatedEmail)
-    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByRole("button", { name: "编辑" }).click()
+    await page.getByLabel("邮箱").fill(updatedEmail)
+    await page.getByRole("button", { name: "保存" }).click()
 
-    await expect(page.getByText("User updated successfully")).toBeVisible()
+    await expect(page.getByText("用户信息已更新")).toBeVisible()
     await expect(
       page.locator("form").getByText(updatedEmail, { exact: true }),
     ).toBeVisible()
@@ -130,10 +129,10 @@ test.describe("Cancel edit actions", () => {
 
     await logInUser(page, email, password)
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "My profile" }).click()
-    await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Full name").fill("Test User")
-    await page.getByRole("button", { name: "Cancel" }).first().click()
+    await page.getByRole("tab", { name: "个人资料" }).click()
+    await page.getByRole("button", { name: "编辑" }).click()
+    await page.getByLabel("姓名").fill("Test User")
+    await page.getByRole("button", { name: "取消" }).first().click()
 
     await expect(
       page.locator("form").getByText(user.full_name as string, { exact: true }),
@@ -147,10 +146,10 @@ test.describe("Cancel edit actions", () => {
 
     await logInUser(page, email, password)
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "My profile" }).click()
-    await page.getByRole("button", { name: "Edit" }).click()
-    await page.getByLabel("Email").fill(randomEmail())
-    await page.getByRole("button", { name: "Cancel" }).first().click()
+    await page.getByRole("tab", { name: "个人资料" }).click()
+    await page.getByRole("button", { name: "编辑" }).click()
+    await page.getByLabel("邮箱").fill(randomEmail())
+    await page.getByRole("button", { name: "取消" }).first().click()
 
     await expect(
       page.locator("form").getByText(email, { exact: true }),
@@ -170,13 +169,13 @@ test.describe("Change password", () => {
     await logInUser(page, email, password)
 
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "Password" }).click()
+    await page.getByRole("tab", { name: "修改密码" }).click()
     await page.getByTestId("current-password-input").fill(password)
     await page.getByTestId("new-password-input").fill(newPassword)
     await page.getByTestId("confirm-password-input").fill(newPassword)
-    await page.getByRole("button", { name: "Update Password" }).click()
+    await page.getByRole("button", { name: "更新密码" }).click()
 
-    await expect(page.getByText("Password updated successfully")).toBeVisible()
+    await expect(page.getByText("密码已更新")).toBeVisible()
 
     await logOutUser(page)
     await logInUser(page, email, newPassword)
@@ -197,7 +196,7 @@ test.describe("Change password validation", () => {
   test.beforeEach(async ({ page }) => {
     await logInUser(page, email, password)
     await page.goto("/settings")
-    await page.getByRole("tab", { name: "Password" }).click()
+    await page.getByRole("tab", { name: "修改密码" }).click()
   })
 
   test("Update password with weak passwords", async ({ page }) => {
@@ -206,11 +205,9 @@ test.describe("Change password validation", () => {
     await page.getByTestId("current-password-input").fill(password)
     await page.getByTestId("new-password-input").fill(weakPassword)
     await page.getByTestId("confirm-password-input").fill(weakPassword)
-    await page.getByRole("button", { name: "Update Password" }).click()
+    await page.getByRole("button", { name: "更新密码" }).click()
 
-    await expect(
-      page.getByText("Password must be at least 8 characters"),
-    ).toBeVisible()
+    await expect(page.getByText("密码至少需要 8 个字符")).toBeVisible()
   })
 
   test("New password and confirmation password do not match", async ({
@@ -219,32 +216,35 @@ test.describe("Change password validation", () => {
     await page.getByTestId("current-password-input").fill(password)
     await page.getByTestId("new-password-input").fill(randomPassword())
     await page.getByTestId("confirm-password-input").fill(randomPassword())
-    await page.getByRole("button", { name: "Update Password" }).click()
+    await page.getByRole("button", { name: "更新密码" }).click()
 
-    await expect(page.getByText("The passwords don't match")).toBeVisible()
+    await expect(page.getByText("两次输入的密码不一致")).toBeVisible()
   })
 
   test("Current password and new password are the same", async ({ page }) => {
     await page.getByTestId("current-password-input").fill(password)
     await page.getByTestId("new-password-input").fill(password)
     await page.getByTestId("confirm-password-input").fill(password)
-    await page.getByRole("button", { name: "Update Password" }).click()
+    await page.getByRole("button", { name: "更新密码" }).click()
 
-    await expect(
-      page.getByText("New password cannot be the same as the current one"),
-    ).toBeVisible()
+    await expect(page.getByText("新密码不能与当前密码相同")).toBeVisible()
   })
 })
 
 test("Appearance button is visible in sidebar", async ({ page }) => {
   await page.goto("/settings")
   await expect(page.getByTestId("theme-button")).toBeVisible()
+  await expect(page.getByTestId("theme-button")).toHaveAccessibleName(
+    /外观主题/,
+  )
 })
 
 test("User can switch between theme modes", async ({ page }) => {
   await page.goto("/settings")
 
   await page.getByTestId("theme-button").click()
+  await expect(page.getByTestId("dark-mode")).toHaveText("深色")
+  await expect(page.getByTestId("light-mode")).toHaveText("浅色")
   await page.getByTestId("dark-mode").click()
   await expect(page.locator("html")).toHaveClass(/dark/)
 
@@ -253,38 +253,27 @@ test("User can switch between theme modes", async ({ page }) => {
   await page.getByTestId("theme-button").click()
   await page.getByTestId("light-mode").click()
   await expect(page.locator("html")).toHaveClass(/light/)
+
+  await page.getByTestId("theme-button").click()
+  await page.getByRole("menuitem", { name: "跟随系统", exact: true }).click()
+  await page.emulateMedia({ colorScheme: "dark" })
+  await expect(page.locator("html")).toHaveClass(/dark/)
+  await page.emulateMedia({ colorScheme: "light" })
+  await expect(page.locator("html")).toHaveClass(/light/)
 })
 
 test("Selected mode is preserved across sessions", async ({ page }) => {
   await page.goto("/settings")
+  const trigger = page.getByTestId("theme-button")
+  for (const mode of ["light", "dark"]) {
+    await trigger.click()
+    await expect(trigger).toHaveAttribute("aria-expanded", "true")
+    await page.getByTestId(`${mode}-mode`).click()
+    await expect(trigger).toHaveAttribute("aria-expanded", "false")
+    await expect(page.locator("html")).toHaveClass(new RegExp(mode))
 
-  await page.getByTestId("theme-button").click()
-  if (
-    await page.evaluate(() =>
-      document.documentElement.classList.contains("dark"),
-    )
-  ) {
-    await page.getByTestId("light-mode").click()
-    await page.getByTestId("theme-button").click()
+    await logOutUser(page)
+    await logInUser(page, firstSuperuser, firstSuperuserPassword)
+    await expect(page.locator("html")).toHaveClass(new RegExp(mode))
   }
-
-  const isLightMode = await page.evaluate(() =>
-    document.documentElement.classList.contains("light"),
-  )
-  expect(isLightMode).toBe(true)
-
-  await page.getByTestId("theme-button").click()
-  await page.getByTestId("dark-mode").click()
-  let isDarkMode = await page.evaluate(() =>
-    document.documentElement.classList.contains("dark"),
-  )
-  expect(isDarkMode).toBe(true)
-
-  await logOutUser(page)
-  await logInUser(page, firstSuperuser, firstSuperuserPassword)
-
-  isDarkMode = await page.evaluate(() =>
-    document.documentElement.classList.contains("dark"),
-  )
-  expect(isDarkMode).toBe(true)
 })

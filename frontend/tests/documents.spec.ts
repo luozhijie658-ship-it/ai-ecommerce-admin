@@ -33,10 +33,10 @@ test("Admin manages indexed policies and FAQs, operator searches and reads the f
 
   await button(doc, "编辑").click()
   await dialog.getByRole("combobox").click()
-  await page.getByRole("option", { name: "售后 FAQ" }).click()
+  await page.getByRole("option", { name: "售后常见问题" }).click()
   await dialog.getByLabel("正文").fill(body)
   await button(dialog, "保存文档").click()
-  await expect(doc).toContainText("售后 FAQ")
+  await expect(doc).toContainText("售后常见问题")
   await expect(doc).toContainText("版本 2")
   await expect(doc).toContainText("已分块 · 1 块")
 
@@ -49,7 +49,7 @@ test("Admin manages indexed policies and FAQs, operator searches and reads the f
   await operator.getByRole("option", { name: "平台规则" }).click()
   await expect(operator.getByText("暂无符合条件的文档")).toBeVisible()
   await filter.click()
-  await operator.getByRole("option", { name: "售后 FAQ" }).click()
+  await operator.getByRole("option", { name: "售后常见问题" }).click()
   await expect(row(operator, title)).toBeVisible()
   for (const label of ["新增文档", "编辑", "删除"]) {
     await expect(button(operator, label)).toHaveCount(0)

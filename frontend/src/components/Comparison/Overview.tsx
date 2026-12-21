@@ -23,6 +23,7 @@ import { ProductImage } from "@/components/Products/ProductImage"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -394,7 +395,12 @@ function OverviewRow({
           className="text-center text-sm text-muted-foreground max-xl:col-span-3"
         >
           {query.isPending ? (
-            "正在加载报价…"
+            <div role="status" className="flex items-center gap-4">
+              <span className="sr-only">正在加载报价…</span>
+              <Skeleton className="h-3 flex-1" />
+              <Skeleton className="h-3 flex-1" />
+              <Skeleton className="h-5 w-16 rounded-full" />
+            </div>
           ) : (
             <>
               {automationError(query.error)}{" "}

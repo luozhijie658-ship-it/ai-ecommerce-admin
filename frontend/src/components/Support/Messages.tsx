@@ -20,7 +20,7 @@ function Source({ source }: { source: Citation }) {
             ? "商品"
             : source.source_type === "policy"
               ? "平台规则"
-              : "售后 FAQ"}
+              : "售后常见问题"}
         </span>
         <span className="font-medium">{source.title}</span>
         <span className="text-muted-foreground">
@@ -69,7 +69,7 @@ function Message({ message }: { message: MessagePublic }) {
         )}
       >
         {handoff && (
-          <Badge className="bg-amber-600 text-white dark:bg-amber-400 dark:text-amber-950">
+          <Badge variant="warning">
             <Headset />
             建议转人工
           </Badge>

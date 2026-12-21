@@ -6,7 +6,12 @@ import {
   ListingService,
   type ListingTaskPublic,
 } from "@/client"
-import { platforms, providers, time } from "@/components/Automation/common"
+import {
+  platforms,
+  providers,
+  taskBadgeVariants,
+  time,
+} from "@/components/Automation/common"
 import { Pagination } from "@/components/Automation/Pagination"
 import { QueryState } from "@/components/Automation/QueryState"
 import { Badge } from "@/components/ui/badge"
@@ -21,19 +26,7 @@ import { active, statuses } from "./listing"
 
 export function Status({ attempt }: { attempt: ListingAttemptPublic }) {
   const { status } = attempt
-  return (
-    <Badge
-      variant={
-        status === "failed"
-          ? "destructive"
-          : status === "succeeded"
-            ? "default"
-            : "secondary"
-      }
-    >
-      {statuses[status]}
-    </Badge>
-  )
+  return <Badge variant={taskBadgeVariants[status]}>{statuses[status]}</Badge>
 }
 
 function Failure({ attempt }: { attempt: ListingAttemptPublic }) {

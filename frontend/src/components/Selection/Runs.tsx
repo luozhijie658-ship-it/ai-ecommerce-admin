@@ -10,6 +10,7 @@ import {
 import {
   automationError,
   providers,
+  taskBadgeVariants,
   time,
 } from "@/components/Automation/common"
 import { FilterSelect } from "@/components/Automation/FilterSelect"
@@ -226,15 +227,7 @@ export function Runs({ tasks, task, onClearTask, onCandidates }: RunsProps) {
                     </details>
                   </TableCell>
                   <TableCell>
-                    <Badge
-                      variant={
-                        run.status === "failed"
-                          ? "destructive"
-                          : run.status === "succeeded"
-                            ? "default"
-                            : "secondary"
-                      }
-                    >
+                    <Badge variant={taskBadgeVariants[run.status]}>
                       {statuses[run.status]}
                     </Badge>
                   </TableCell>

@@ -6,7 +6,11 @@ import {
   type app__rpa__Summary as Summary,
   type TaskDetail,
 } from "@/client"
-import { platforms, time } from "@/components/Automation/common"
+import {
+  platforms,
+  taskBadgeVariants,
+  time,
+} from "@/components/Automation/common"
 import { Pagination } from "@/components/Automation/Pagination"
 import { QueryState } from "@/components/Automation/QueryState"
 import { Badge } from "@/components/ui/badge"
@@ -20,20 +24,7 @@ import {
 import { active, providers, scenarios, statuses } from "./rpa"
 
 export function Status({ status }: Pick<Summary, "status">) {
-  return (
-    <Badge
-      title={status}
-      variant={
-        status === "failed"
-          ? "destructive"
-          : status === "succeeded"
-            ? "default"
-            : "secondary"
-      }
-    >
-      {statuses[status]}
-    </Badge>
-  )
+  return <Badge variant={taskBadgeVariants[status]}>{statuses[status]}</Badge>
 }
 
 export function Result({ task }: { task: Summary | Attempt }) {

@@ -82,7 +82,7 @@ function TokenDialog({
     },
     onSuccess: () => {
       if (revoking) {
-        toast.success("Token 已撤销")
+        toast.success("令牌已撤销")
         onClose()
       }
       refresh()
@@ -91,7 +91,7 @@ function TokenDialog({
   async function copy() {
     try {
       await navigator.clipboard.writeText(secret)
-      toast.success("已复制 Token")
+      toast.success("已复制令牌")
     } catch {
       toast.error("无法访问剪贴板，请手动复制。")
     }
@@ -110,15 +110,15 @@ function TokenDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {secret ? "请保存 RPA Token" : `${mode} Token`}
+            {secret ? "请保存 RPA 令牌" : `${mode}令牌`}
           </DialogTitle>
           <DialogDescription className="break-all">
             {secret
               ? "明文仅展示一次。关闭后无法再次查看，请妥善保存。"
               : mode === "撤销"
-                ? `撤销后，使用此 Token 的客户端将无法继续拉取任务或提交回执。确认撤销 ${token.token_id} 吗？`
+                ? `撤销后，使用此令牌的客户端将无法继续拉取任务或提交回执。确认撤销 ${token.token_id} 吗？`
                 : mode === "轮换"
-                  ? `轮换后原 Token（${token.token_id}）立即失效，请及时更新客户端。`
+                  ? `轮换后原令牌（${token.token_id}）立即失效，请及时更新客户端。`
                   : "为影刀客户端选择所需权限，明文仅在创建成功后展示一次。"}
           </DialogDescription>
         </DialogHeader>
@@ -130,7 +130,7 @@ function TokenDialog({
             <DialogFooter>
               <Button variant="outline" onClick={copy}>
                 <Copy />
-                复制 Token
+                复制令牌
               </Button>
               <Button onClick={onClose}>已保存，关闭</Button>
             </DialogFooter>
@@ -231,21 +231,21 @@ export function Tokens() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Token 仅用于影刀客户端。列表只显示标识和授权信息。
+          令牌仅用于影刀客户端。列表只显示标识和授权信息。
         </p>
         <Button onClick={() => setAction({ mode: "创建" })}>
           <KeyRound />
-          创建 Token
+          创建令牌
         </Button>
       </div>
       <QueryState
         query={tokens}
-        empty={tokens.data?.count === 0 ? "尚未创建 RPA Token" : undefined}
+        empty={tokens.data?.count === 0 ? "尚未创建 RPA 令牌" : undefined}
       >
-        <Table aria-label="RPA Token">
+        <Table aria-label="RPA 令牌">
           <TableHeader>
             <TableRow>
-              <TableHead>Token ID / 创建时间</TableHead>
+              <TableHead>令牌 ID / 创建时间</TableHead>
               <TableHead>作用域</TableHead>
               <TableHead>状态</TableHead>
               <TableHead>过期时间</TableHead>
@@ -271,7 +271,7 @@ export function Tokens() {
                   <TableCell>
                     <Badge
                       variant={
-                        token.active && !expired ? "default" : "secondary"
+                        token.active && !expired ? "success" : "secondary"
                       }
                     >
                       {!token.active ? "已撤销" : expired ? "已过期" : "有效"}
@@ -308,7 +308,7 @@ export function Tokens() {
           </TableBody>
         </Table>
         <Pagination
-          label="Token 分页"
+          label="令牌分页"
           page={page}
           pageSize={limit}
           count={tokens.data?.count ?? 0}

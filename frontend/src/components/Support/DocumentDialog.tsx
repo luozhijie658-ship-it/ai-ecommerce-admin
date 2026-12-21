@@ -37,7 +37,7 @@ import {
 
 export const documentKinds = {
   policy: "平台规则",
-  faq: "售后 FAQ",
+  faq: "售后常见问题",
 } satisfies Record<DocumentCreate["kind"], string>
 
 export type DocumentAction =

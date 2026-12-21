@@ -5,7 +5,7 @@ export async function logInUser(page: Page, email: string, password: string) {
 
   await page.getByTestId("email-input").fill(email)
   await page.getByTestId("password-input").fill(password)
-  await page.getByRole("button", { name: "Log In" }).click()
+  await page.getByRole("button", { name: "登录" }).click()
   await page.waitForURL("/")
   await expect(
     page.getByRole("heading", { name: "经营数据看板" }),
@@ -14,6 +14,6 @@ export async function logInUser(page: Page, email: string, password: string) {
 
 export async function logOutUser(page: Page) {
   await page.getByTestId("user-menu").click()
-  await page.getByRole("menuitem", { name: "Log out" }).click()
+  await page.getByRole("menuitem", { name: "退出登录" }).click()
   await expect(page).toHaveURL("/login")
 }

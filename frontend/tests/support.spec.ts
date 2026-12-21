@@ -149,7 +149,7 @@ test("Operator can switch private chats and revisit multiple source snapshots af
   await logOutUser(operator)
   await operator.getByTestId("email-input").fill(firstSuperuser)
   await operator.getByTestId("password-input").fill(firstSuperuserPassword)
-  await button(operator, "Log In").click()
+  await button(operator, "登录").click()
   await operator.getByRole("link", { name: "AI 智能客服" }).click()
   await createSession(operator, `管理员咨询-${name.slice(-8)}`)
   await expect(operator.getByRole("button", { name })).toHaveCount(0)

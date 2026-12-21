@@ -5,11 +5,12 @@ import {
   money,
   platforms,
   providers,
-  quoteStates,
   time,
 } from "@/components/Automation/common"
 import { QueryState } from "@/components/Automation/QueryState"
+import { EmptyState } from "@/components/Common/EmptyState"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
   TableBody,
@@ -26,7 +27,7 @@ import {
   useRefreshComparison,
 } from "./comparison"
 import { History } from "./History"
-import { Flags, PriceSummary, quoteStatus } from "./PriceSummary"
+import { Flags, PriceSummary, QuoteBadge, quoteStatus } from "./PriceSummary"
 import { Targets } from "./Targets"
 
 export function ComparisonPanel({
@@ -123,17 +124,28 @@ export function Snapshots({
   summary: ComparisonSummary
   admin: boolean
 }) {
+  if (!summary.quotes.length && summary.active_run_id)
+    return (
+      <div
+        role="status"
+        className="space-y-4 rounded-lg border p-5 text-sm text-muted-foreground"
+      >
+        正在采集各平台报价…
+        <Skeleton className="h-3 w-2/3" />
+        <Skeleton className="h-3 w-1/2" />
+      </div>
+    )
   if (!summary.quotes.length)
     return (
-      <p className="rounded-lg border px-4 py-10 text-center text-sm text-muted-foreground">
-        {summary.active_run_id
-          ? "正在采集各平台报价…"
-          : summary.run_status === "failed"
+      <EmptyState
+        title={
+          summary.run_status === "failed"
             ? "本次采集失败，未生成价格快照。"
             : admin
               ? "请在「比价目标」中添加或启用同款商品，再刷新比价。"
-              : "请确认已有启用的比价目标，或联系管理员添加目标。"}
-      </p>
+              : "请确认已有启用的比价目标，或联系管理员添加目标。"
+        }
+      />
     )
   return (
     <Table aria-label="多平台价格快照">
@@ -161,16 +173,10 @@ export function Snapshots({
             <TableCell className="tabular-nums">
               {money(quote.reference_price)}
             </TableCell>
-            <TableCell
-              className={cn(
-                quote.state === "failed" && "text-destructive",
-                quote.state === "anomaly" &&
-                  "text-amber-700 dark:text-amber-300",
-              )}
-            >
-              {quoteStates[quote.state]}
+            <TableCell>
+              <QuoteBadge state={quote.state} />
               {quote.error && (
-                <p className="max-w-48 whitespace-normal text-xs">
+                <p className="mt-1 max-w-48 whitespace-normal text-xs text-destructive">
                   {quote.error}
                 </p>
               )}

@@ -26,7 +26,7 @@ const DeleteConfirmation = () => {
   const mutation = useMutation({
     mutationFn: () => UsersService.deleteUserMe(),
     onSuccess: () => {
-      showSuccessToast("Your account has been successfully deleted")
+      showSuccessToast("账号已删除")
       logout()
     },
     onError: handleError.bind(showErrorToast),
@@ -40,17 +40,16 @@ const DeleteConfirmation = () => {
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="destructive" className="mt-3">
-          Delete Account
+          删除账号
         </Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={handleSubmit(onSubmit)}>
           <DialogHeader>
-            <DialogTitle>Confirmation Required</DialogTitle>
+            <DialogTitle>确认删除账号？</DialogTitle>
             <DialogDescription>
-              Your account and personal items will be{" "}
-              <strong>permanently deleted.</strong> Shared products will remain.
-              This action cannot be undone.
+              你的账号和个人条目将被<strong>永久删除</strong>
+              ，删除后无法恢复。团队共享的商品会保留。
             </DialogDescription>
           </DialogHeader>
 
@@ -61,7 +60,7 @@ const DeleteConfirmation = () => {
                 variant="outline"
                 disabled={mutation.isPending}
               >
-                Cancel
+                取消
               </Button>
             </DialogClose>
             <LoadingButton
@@ -69,7 +68,7 @@ const DeleteConfirmation = () => {
               type="submit"
               loading={mutation.isPending}
             >
-              Delete
+              删除
             </LoadingButton>
           </DialogFooter>
         </form>

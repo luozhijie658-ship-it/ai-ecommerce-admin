@@ -14,6 +14,7 @@ import { QueryState } from "@/components/Automation/QueryState"
 import { useIdempotencyKey } from "@/components/Automation/useIdempotencyKey"
 import { Button } from "@/components/ui/button"
 import { LoadingButton } from "@/components/ui/loading-button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Messages } from "./Messages"
 import { ProductDialog } from "./ProductDialog"
 
@@ -114,7 +115,19 @@ export function Conversation({
         )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col justify-center">
-        <QueryState query={history}>
+        <QueryState
+          query={history}
+          loading={
+            <div
+              role="status"
+              className="flex flex-1 flex-col justify-end gap-5 p-4"
+            >
+              <span className="sr-only">正在加载对话…</span>
+              <Skeleton className="h-11 w-1/3 self-end rounded-lg rounded-tr-sm" />
+              <Skeleton className="h-20 w-2/3 rounded-lg rounded-tl-sm" />
+            </div>
+          }
+        >
           {history.data &&
             (history.data.count === 0 ? (
               <div className="grid justify-items-center gap-2 p-4 text-center text-sm text-muted-foreground">

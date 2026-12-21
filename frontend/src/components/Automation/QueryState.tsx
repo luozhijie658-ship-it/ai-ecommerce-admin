@@ -1,6 +1,8 @@
-import { LoaderCircle } from "lucide-react"
+import { CircleAlert } from "lucide-react"
 import type { ReactNode } from "react"
+import { EmptyState } from "@/components/Common/EmptyState"
 import { Button } from "@/components/ui/button"
+import { ListSkeleton } from "@/components/ui/skeleton"
 import { automationError } from "./common"
 
 interface QueryStateProps {
@@ -11,37 +13,33 @@ interface QueryStateProps {
     refetch: () => unknown
   }
   empty?: string
+  loading?: ReactNode
   children: ReactNode
 }
 
-export function QueryState({ query, empty, children }: QueryStateProps) {
-  if (query.isPending)
-    return (
-      <div
-        role="status"
-        className="flex justify-center gap-2 py-12 text-sm text-muted-foreground"
-      >
-        <LoaderCircle className="size-5 animate-spin" />
-        正在加载…
-      </div>
-    )
+export function QueryState({
+  query,
+  empty,
+  loading,
+  children,
+}: QueryStateProps) {
+  if (query.isPending) return loading ?? <ListSkeleton />
   if (query.isError)
     return (
       <div
         role="alert"
-        className="space-y-3 rounded-lg border py-10 text-center text-sm"
+        className="space-y-3 rounded-lg border bg-card px-4 py-10 text-center text-sm"
       >
+        <CircleAlert
+          aria-hidden="true"
+          className="mx-auto size-6 text-destructive"
+        />
         <p>{automationError(query.error)}</p>
         <Button variant="outline" onClick={() => query.refetch()}>
           重试
         </Button>
       </div>
     )
-  if (empty)
-    return (
-      <div className="rounded-lg border px-4 py-12 text-center text-sm text-muted-foreground">
-        {empty}
-      </div>
-    )
+  if (empty) return <EmptyState title={empty} />
   return children
 }

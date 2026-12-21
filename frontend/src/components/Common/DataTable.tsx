@@ -14,6 +14,7 @@ import {
   ChevronsRight,
 } from "lucide-react"
 
+import { EmptyState } from "@/components/Common/EmptyState"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -54,7 +55,7 @@ export function DataTable<TData extends RowData>({
   })
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       <Table>
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
@@ -91,7 +92,7 @@ export function DataTable<TData extends RowData>({
                 colSpan={columns.length}
                 className="h-32 text-center text-muted-foreground"
               >
-                No results found.
+                <EmptyState title="暂无数据" className="border-0" />
               </TableCell>
             </TableRow>
           )}
@@ -99,32 +100,35 @@ export function DataTable<TData extends RowData>({
       </Table>
 
       {table.getPageCount() > 1 && (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 border-t bg-muted/20">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+        <nav
+          aria-label="表格分页"
+          className="flex flex-wrap items-center justify-between gap-4 text-sm tabular-nums"
+        >
+          <div className="flex flex-wrap items-center gap-4">
             <div className="text-sm text-muted-foreground">
-              Showing{" "}
+              第{" "}
               {table.state.pagination.pageIndex *
                 table.state.pagination.pageSize +
                 1}{" "}
-              to{" "}
+              至{" "}
               {Math.min(
                 (table.state.pagination.pageIndex + 1) *
                   table.state.pagination.pageSize,
                 data.length,
               )}{" "}
-              of{" "}
+              条，共{" "}
               <span className="font-medium text-foreground">{data.length}</span>{" "}
-              entries
+              条
             </div>
             <div className="flex items-center gap-x-2">
-              <p className="text-sm text-muted-foreground">Rows per page</p>
+              <p className="text-sm text-muted-foreground">每页条数</p>
               <Select
                 value={`${table.state.pagination.pageSize}`}
                 onValueChange={(value) => {
                   table.setPageSize(Number(value))
                 }}
               >
-                <SelectTrigger className="h-8 w-[70px]">
+                <SelectTrigger aria-label="每页条数" className="h-8 w-[70px]">
                   <SelectValue placeholder={table.state.pagination.pageSize} />
                 </SelectTrigger>
                 <SelectContent side="top">
@@ -140,14 +144,15 @@ export function DataTable<TData extends RowData>({
 
           <div className="flex items-center gap-x-6">
             <div className="flex items-center gap-x-1 text-sm text-muted-foreground">
-              <span>Page</span>
+              <span>第</span>
               <span className="font-medium text-foreground">
                 {table.state.pagination.pageIndex + 1}
               </span>
-              <span>of</span>
+              <span>页，共</span>
               <span className="font-medium text-foreground">
                 {table.getPageCount()}
               </span>
+              <span>页</span>
             </div>
 
             <div className="flex items-center gap-x-1">
@@ -158,7 +163,7 @@ export function DataTable<TData extends RowData>({
                 onClick={() => table.setPageIndex(0)}
                 disabled={!table.getCanPreviousPage()}
               >
-                <span className="sr-only">Go to first page</span>
+                <span className="sr-only">首页</span>
                 <ChevronsLeft className="h-4 w-4" />
               </Button>
               <Button
@@ -168,7 +173,7 @@ export function DataTable<TData extends RowData>({
                 onClick={() => table.previousPage()}
                 disabled={!table.getCanPreviousPage()}
               >
-                <span className="sr-only">Go to previous page</span>
+                <span className="sr-only">上一页</span>
                 <ChevronLeft className="h-4 w-4" />
               </Button>
               <Button
@@ -178,7 +183,7 @@ export function DataTable<TData extends RowData>({
                 onClick={() => table.nextPage()}
                 disabled={!table.getCanNextPage()}
               >
-                <span className="sr-only">Go to next page</span>
+                <span className="sr-only">下一页</span>
                 <ChevronRight className="h-4 w-4" />
               </Button>
               <Button
@@ -188,12 +193,12 @@ export function DataTable<TData extends RowData>({
                 onClick={() => table.setPageIndex(table.getPageCount() - 1)}
                 disabled={!table.getCanNextPage()}
               >
-                <span className="sr-only">Go to last page</span>
+                <span className="sr-only">末页</span>
                 <ChevronsRight className="h-4 w-4" />
               </Button>
             </div>
           </div>
-        </div>
+        </nav>
       )}
     </div>
   )

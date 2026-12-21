@@ -163,7 +163,7 @@ export function Targets({ productId, admin, busy }: TargetsProps) {
                   </time>
                 </TableCell>
                 <TableCell className="max-sm:text-right">
-                  <Badge variant={target.enabled ? "default" : "secondary"}>
+                  <Badge variant={target.enabled ? "success" : "secondary"}>
                     {target.enabled ? "已启用" : "已停用"}
                   </Badge>
                 </TableCell>

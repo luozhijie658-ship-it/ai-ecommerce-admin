@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <title>智选商枢</title>
+  <defs>
+    <linearGradient id="tile" x1="3" y1="1" x2="45" y2="48" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#899FFF"/>
+      <stop offset=".5" stop-color="#5964F4"/>
+      <stop offset="1" stop-color="#6440DF"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="46" height="46" rx="13" fill="url(#tile)"/>
+  <path d="m24 8 15 8.5L24 25 9 16.5z" fill="#fff"/>
+  <path d="m9 21.4 12.8 7.3v11L11 33.5a4 4 0 0 1-2-3.4z" fill="#C4CEFF"/>
+  <path d="M39 21.4 26.2 28.7v11L37 33.5a4 4 0 0 0 2-3.4z" fill="#96F4E5"/>
+</svg>

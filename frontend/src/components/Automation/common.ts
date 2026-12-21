@@ -19,6 +19,14 @@ export const quoteStates = {
   failed: "失败",
 } as const satisfies Record<QuotePublic["state"], string>
 
+export const taskBadgeVariants = {
+  queued: "warning",
+  dispatched: "info",
+  running: "default",
+  succeeded: "success",
+  failed: "destructive",
+} as const
+
 const dateTime = new Intl.DateTimeFormat("zh-CN", {
   dateStyle: "short",
   timeStyle: "medium",

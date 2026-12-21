@@ -1,22 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { isAxiosError } from "axios"
-import {
-  ChevronLeft,
-  ChevronRight,
-  LoaderCircle,
-  Plus,
-  Search,
-} from "lucide-react"
+import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-
 import {
   type ProductPublic,
   type ProductStatus,
   ProductsService,
   ReviewsService,
 } from "@/client"
+import { EmptyState } from "@/components/Common/EmptyState"
 import { ProductDialog } from "@/components/Products/ProductDialog"
 import { ProductForm } from "@/components/Products/ProductForm"
 import { ProductTable } from "@/components/Products/ProductTable"
@@ -28,12 +22,14 @@ import {
 } from "@/components/Products/products"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { ListSkeleton } from "@/components/ui/skeleton"
 import useAuth from "@/hooks/useAuth"
+import { BRAND_NAME } from "@/lib/brand"
 import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_layout/products")({
   component: Products,
-  head: () => ({ meta: [{ title: "商品库管理 · 电商管理后台" }] }),
+  head: () => ({ meta: [{ title: `商品库管理 · ${BRAND_NAME}` }] }),
 })
 
 const pageSize = 20
@@ -167,7 +163,7 @@ function Products() {
               className={cn(
                 "shrink-0 border-b-2 pb-3 pt-1 text-sm font-medium transition-colors",
                 filters.status === status
-                  ? "border-primary text-teal-700 dark:text-teal-300"
+                  ? "border-primary text-primary"
                   : "border-transparent text-muted-foreground hover:text-foreground",
               )}
               onClick={() => search(status)}
@@ -224,13 +220,7 @@ function Products() {
       </div>
 
       {list.isPending ? (
-        <div
-          role="status"
-          className="flex justify-center gap-2 py-20 text-sm text-muted-foreground"
-        >
-          <LoaderCircle className="size-5 animate-spin" />
-          正在加载商品…
-        </div>
+        <ListSkeleton label="正在加载商品…" />
       ) : list.isError ? (
         <div
           role="alert"
@@ -242,32 +232,18 @@ function Products() {
           </Button>
         </div>
       ) : count === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-lg border px-4 py-14 text-center">
-          {!hasFilters && (
-            <div className="mb-2 flex -space-x-3" aria-hidden="true">
-              {["lamp", "headphones", "mug"].map((item) => (
-                <img
-                  key={item}
-                  className="size-20 rounded-xl border-4 border-background first:-rotate-6 last:rotate-6"
-                  src={`/images/sample-${item}.webp`}
-                  alt=""
-                />
-              ))}
-            </div>
-          )}
-          <h2 className="font-medium">
-            {hasFilters ? "没有匹配的商品" : "商品库暂无商品"}
-          </h2>
-          {hasFilters ? (
+        <EmptyState
+          title={hasFilters ? "没有匹配的商品" : "商品库暂无商品"}
+          description={
+            hasFilters ? undefined : "点击「新增商品」录入第一件商品。"
+          }
+        >
+          {hasFilters && (
             <Button variant="outline" onClick={reset}>
               清除筛选
             </Button>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              点击「新增商品」录入第一件商品。
-            </p>
           )}
-        </div>
+        </EmptyState>
       ) : (
         <div className="space-y-4">
           <ProductTable

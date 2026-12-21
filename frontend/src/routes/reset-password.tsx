@@ -8,7 +8,6 @@ import {
 } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
-
 import { LoginService } from "@/client"
 import { AuthLayout } from "@/components/Common/AuthLayout"
 import {
@@ -23,20 +22,20 @@ import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import { isLoggedIn } from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { BRAND_NAME } from "@/lib/brand"
 import { handleError } from "@/utils"
 
 const formSchema = z
   .object({
     new_password: z
       .string()
-      .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" }),
-    confirm_password: z
-      .string()
-      .min(1, { message: "Password confirmation is required" }),
+      .min(1, { message: "请输入密码" })
+      .min(8, { message: "密码至少需要 8 个字符" })
+      .max(128, { message: "密码不能超过 128 个字符" }),
+    confirm_password: z.string().min(1, { message: "请再次输入密码" }),
   })
   .refine((data) => data.new_password === data.confirm_password, {
-    message: "The passwords don't match",
+    message: "两次输入的密码不一致",
     path: ["confirm_password"],
   })
 
@@ -54,13 +53,7 @@ export const Route = createFileRoute("/reset-password")({
     }
     return { token }
   },
-  head: () => ({
-    meta: [
-      {
-        title: "Reset Password - FastAPI Template",
-      },
-    ],
-  }),
+  head: () => ({ meta: [{ title: `重置密码 · ${BRAND_NAME}` }] }),
 })
 
 function ResetPassword() {
@@ -82,7 +75,7 @@ function ResetPassword() {
     mutationFn: (data: { new_password: string; token: string }) =>
       LoginService.resetPassword({ body: data }),
     onSuccess: () => {
-      showSuccessToast("Password updated successfully")
+      showSuccessToast("密码已更新")
       form.reset()
       navigate({ to: "/login" })
     },
@@ -97,24 +90,30 @@ function ResetPassword() {
     <AuthLayout>
       <Form {...form}>
         <form
+          noValidate
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-6"
         >
-          <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-bold">Reset Password</h1>
+          <div className="space-y-2">
+            <h1 className="text-3xl font-semibold tracking-tight">重置密码</h1>
+            <p className="text-sm text-muted-foreground">
+              请设置 8 至 128 个字符的新密码。
+            </p>
           </div>
 
-          <div className="grid gap-4">
+          <div className="grid gap-5">
             <FormField
               control={form.control}
               name="new_password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>New Password</FormLabel>
+                  <FormLabel>新密码</FormLabel>
                   <FormControl>
                     <PasswordInput
                       data-testid="new-password-input"
-                      placeholder="New Password"
+                      className="h-11"
+                      autoComplete="new-password"
+                      placeholder="请输入新密码"
                       {...field}
                     />
                   </FormControl>
@@ -128,11 +127,13 @@ function ResetPassword() {
               name="confirm_password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Confirm Password</FormLabel>
+                  <FormLabel>确认密码</FormLabel>
                   <FormControl>
                     <PasswordInput
                       data-testid="confirm-password-input"
-                      placeholder="Confirm Password"
+                      className="h-11"
+                      autoComplete="new-password"
+                      placeholder="请再次输入新密码"
                       {...field}
                     />
                   </FormControl>
@@ -143,17 +144,20 @@ function ResetPassword() {
 
             <LoadingButton
               type="submit"
-              className="w-full"
+              className="mt-2 h-11 w-full"
               loading={mutation.isPending}
             >
-              Reset Password
+              重置密码
             </LoadingButton>
           </div>
 
-          <div className="text-center text-sm">
-            Remember your password?{" "}
-            <RouterLink to="/login" className="underline underline-offset-4">
-              Log in
+          <div className="text-center text-sm text-muted-foreground">
+            想起密码了？
+            <RouterLink
+              to="/login"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              返回登录
             </RouterLink>
           </div>
         </form>

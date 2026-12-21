@@ -34,19 +34,21 @@ import { roleSchema, UserRoleField } from "./UserRoleField"
 
 const formSchema = z
   .object({
-    email: z.email({ message: "Invalid email address" }).max(255),
-    full_name: z.string().max(255),
+    email: z
+      .email({ message: "请输入有效的邮箱地址" })
+      .max(255, { message: "不能超过 255 个字符" }),
+    full_name: z.string().max(255, { message: "不能超过 255 个字符" }),
     password: z
       .string()
-      .min(8, { message: "Password must be at least 8 characters" })
-      .max(128)
+      .min(8, { message: "密码至少需要 8 个字符" })
+      .max(128, { message: "密码不能超过 128 个字符" })
       .or(z.literal("")),
     confirm_password: z.string(),
     role: roleSchema,
     is_active: z.boolean(),
   })
   .refine((data) => data.password === data.confirm_password, {
-    message: "The passwords don't match",
+    message: "两次输入的密码不一致",
     path: ["confirm_password"],
   })
 
@@ -80,7 +82,7 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
     mutationFn: (data: UserUpdate) =>
       UsersService.updateUser({ path: { user_id: user.id }, body: data }),
     onSuccess: () => {
-      showSuccessToast("User updated successfully")
+      showSuccessToast("用户信息已更新")
       setIsOpen(false)
       onSuccess()
     },
@@ -108,15 +110,15 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
         onClick={() => setIsOpen(true)}
       >
         <Pencil />
-        Edit User
+        编辑用户
       </DropdownMenuItem>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)}>
+          <form noValidate onSubmit={form.handleSubmit(onSubmit)}>
             <DialogHeader>
-              <DialogTitle>Edit User</DialogTitle>
+              <DialogTitle>编辑用户</DialogTitle>
               <DialogDescription>
-                Update the user details below.
+                修改用户信息或角色。密码留空时沿用原密码。
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
@@ -126,11 +128,11 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      Email <span className="text-destructive">*</span>
+                      邮箱 <span className="text-destructive">*</span>
                     </FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Email"
+                        placeholder="请输入邮箱"
                         type="email"
                         {...field}
                         required
@@ -146,9 +148,9 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                 name="full_name"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Full Name</FormLabel>
+                    <FormLabel>姓名</FormLabel>
                     <FormControl>
-                      <Input placeholder="Full name" type="text" {...field} />
+                      <Input placeholder="请输入姓名" type="text" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -160,11 +162,12 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                 name="password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Set Password</FormLabel>
+                    <FormLabel>设置密码</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Password"
+                        placeholder="留空则不更改密码"
                         type="password"
+                        autoComplete="new-password"
                         {...field}
                       />
                     </FormControl>
@@ -178,11 +181,12 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                 name="confirm_password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Confirm Password</FormLabel>
+                    <FormLabel>确认密码</FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="Password"
+                        placeholder="请再次输入密码"
                         type="password"
+                        autoComplete="new-password"
                         {...field}
                       />
                     </FormControl>
@@ -204,7 +208,7 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                         onCheckedChange={field.onChange}
                       />
                     </FormControl>
-                    <FormLabel className="font-normal">Is active?</FormLabel>
+                    <FormLabel className="font-normal">启用账号</FormLabel>
                   </FormItem>
                 )}
               />
@@ -217,7 +221,7 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                   variant="outline"
                   disabled={mutation.isPending}
                 >
-                  Cancel
+                  取消
                 </Button>
               </DialogClose>
               <LoadingButton
@@ -225,7 +229,7 @@ const EditUser = ({ user, onSuccess }: EditUserProps) => {
                 loading={mutation.isPending}
                 disabled={!form.formState.isDirty}
               >
-                Save
+                保存
               </LoadingButton>
             </DialogFooter>
           </form>

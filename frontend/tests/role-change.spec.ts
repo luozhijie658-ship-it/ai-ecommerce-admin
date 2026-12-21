@@ -82,7 +82,7 @@ async function denyReview(page: Page, session: "operator" | "expired") {
     }
   })
   await page.goto("/reviews")
-  await expect(page.getByRole("link", { name: "Admin" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "用户与权限" })).toBeVisible()
   await page.getByRole("button", { name: "审核", exact: true }).click()
   await page.getByRole("button", { name: "审核通过" }).click()
   return () => rechecks
@@ -95,7 +95,7 @@ test("A denied review refreshes permissions and keeps the operator signed in", a
   await expect(page.getByText("没有权限执行此操作")).toBeVisible()
   await expect(page).toHaveURL("/reviews")
   await expect(page.getByRole("button", { name: "查看详情" })).toBeVisible()
-  await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "用户与权限" })).toHaveCount(0)
   await expect(
     page.getByRole("button", { name: /^审核$|审核通过|驳回/ }),
   ).toHaveCount(0)
@@ -110,7 +110,7 @@ test("A 403 on the session recheck logs out without retrying", async ({
 }) => {
   const rechecks = await denyReview(page, "expired")
   await expect(page).toHaveURL("/login")
-  await expect(page.getByRole("button", { name: "Log In" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "登录" })).toBeVisible()
   expect(
     await page.evaluate(() => localStorage.getItem("access_token")),
   ).toBeNull()
@@ -138,6 +138,6 @@ test("Losing admin access while loading users returns to the dashboard", async (
   )
   await page.goto("/admin")
   await expect(page).toHaveURL("/")
-  await expect(page.getByRole("link", { name: "Admin" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "用户与权限" })).toHaveCount(0)
   await expect(page.getByTestId("user-menu")).toBeVisible()
 })

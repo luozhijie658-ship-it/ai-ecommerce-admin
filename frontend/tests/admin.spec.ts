@@ -6,15 +6,13 @@ import { logInUser } from "./utils/user"
 
 test("Admin page is accessible and shows correct title", async ({ page }) => {
   await page.goto("/admin")
-  await expect(page.getByRole("heading", { name: "Users" })).toBeVisible()
-  await expect(
-    page.getByText("Manage user accounts and permissions"),
-  ).toBeVisible()
+  await expect(page.getByRole("heading", { name: "用户与权限" })).toBeVisible()
+  await expect(page.getByText("管理团队成员的账号与权限")).toBeVisible()
 })
 
 test("Add User button is visible", async ({ page }) => {
   await page.goto("/admin")
-  await expect(page.getByRole("button", { name: "Add User" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "添加用户" })).toBeVisible()
 })
 
 test("Administrators cannot manage their own account from the table", async ({
@@ -35,7 +33,7 @@ test("Administrators cannot manage their own account from the table", async ({
   )
   await page.goto("/admin")
   const ownRow = page.getByRole("row").filter({ hasText: firstSuperuser })
-  await expect(ownRow.getByText("You")).toBeVisible()
+  await expect(ownRow.getByText("当前用户")).toBeVisible()
   await expect(ownRow.getByRole("button")).toHaveCount(0)
 })
 
@@ -47,19 +45,19 @@ test.describe("Admin user management", () => {
     const password = randomPassword()
     const fullName = "Test User Admin"
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
 
-    await expect(page.getByRole("combobox", { name: "Role" })).toHaveText(
+    await expect(page.getByRole("combobox", { name: "角色" })).toHaveText(
       "运营",
     )
-    await page.getByPlaceholder("Email").fill(email)
-    await page.getByPlaceholder("Full name").fill(fullName)
-    await page.getByPlaceholder("Password").first().fill(password)
-    await page.getByPlaceholder("Password").last().fill(password)
+    await page.getByLabel("邮箱").fill(email)
+    await page.getByLabel("姓名").fill(fullName)
+    await page.getByLabel("设置密码").fill(password)
+    await page.getByLabel("确认密码").fill(password)
 
-    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByRole("button", { name: "保存" }).click()
 
-    await expect(page.getByText("User created successfully")).toBeVisible()
+    await expect(page.getByText("用户已创建")).toBeVisible()
 
     await expect(page.getByRole("dialog")).not.toBeVisible()
 
@@ -73,18 +71,18 @@ test.describe("Admin user management", () => {
     const email = randomEmail()
     const password = randomPassword()
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
 
-    await page.getByPlaceholder("Email").fill(email)
-    await page.getByPlaceholder("Password").first().fill(password)
-    await page.getByPlaceholder("Password").last().fill(password)
-    await page.getByRole("combobox", { name: "Role" }).click()
+    await page.getByLabel("邮箱").fill(email)
+    await page.getByLabel("设置密码").fill(password)
+    await page.getByLabel("确认密码").fill(password)
+    await page.getByRole("combobox", { name: "角色" }).click()
     await page.getByRole("option", { name: "管理员" }).click()
-    await page.getByLabel("Is active?").check()
+    await page.getByLabel("启用账号").check()
 
-    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByRole("button", { name: "保存" }).click()
 
-    await expect(page.getByText("User created successfully")).toBeVisible()
+    await expect(page.getByText("用户已创建")).toBeVisible()
 
     await expect(page.getByRole("dialog")).not.toBeVisible()
 
@@ -100,31 +98,31 @@ test.describe("Admin user management", () => {
     const originalName = "Original Name"
     const updatedName = "Updated Name"
 
-    await page.getByRole("button", { name: "Add User" }).click()
-    await page.getByPlaceholder("Email").fill(email)
-    await page.getByPlaceholder("Full name").fill(originalName)
-    await page.getByPlaceholder("Password").first().fill(password)
-    await page.getByPlaceholder("Password").last().fill(password)
-    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
+    await page.getByLabel("邮箱").fill(email)
+    await page.getByLabel("姓名").fill(originalName)
+    await page.getByLabel("设置密码").fill(password)
+    await page.getByLabel("确认密码").fill(password)
+    await page.getByRole("button", { name: "保存" }).click()
 
-    await expect(page.getByText("User created successfully")).toBeVisible()
+    await expect(page.getByText("用户已创建")).toBeVisible()
     await expect(page.getByRole("dialog")).not.toBeVisible()
 
     const userRow = page.getByRole("row").filter({ hasText: email })
     await userRow.getByRole("button").click()
 
-    await page.getByRole("menuitem", { name: "Edit User" }).click()
+    await page.getByRole("menuitem", { name: "编辑用户" }).click()
 
-    await page.getByPlaceholder("Full name").fill(updatedName)
-    await page.getByRole("combobox", { name: "Role" }).click()
+    await page.getByLabel("姓名").fill(updatedName)
+    await page.getByRole("combobox", { name: "角色" }).click()
     await page.getByRole("option", { name: "管理员" }).click()
-    await page.getByLabel("Is active?").uncheck()
-    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByLabel("启用账号").uncheck()
+    await page.getByRole("button", { name: "保存" }).click()
 
-    await expect(page.getByText("User updated successfully")).toBeVisible()
+    await expect(page.getByText("用户信息已更新")).toBeVisible()
     await expect(userRow.getByText(updatedName)).toBeVisible()
     await expect(userRow.getByText("管理员")).toBeVisible()
-    await expect(userRow.getByText("Inactive")).toBeVisible()
+    await expect(userRow.getByText("已停用")).toBeVisible()
   })
 
   test("Delete a user successfully", async ({ page }) => {
@@ -133,26 +131,24 @@ test.describe("Admin user management", () => {
     const email = randomEmail()
     const password = randomPassword()
 
-    await page.getByRole("button", { name: "Add User" }).click()
-    await page.getByPlaceholder("Email").fill(email)
-    await page.getByPlaceholder("Password").first().fill(password)
-    await page.getByPlaceholder("Password").last().fill(password)
-    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
+    await page.getByLabel("邮箱").fill(email)
+    await page.getByLabel("设置密码").fill(password)
+    await page.getByLabel("确认密码").fill(password)
+    await page.getByRole("button", { name: "保存" }).click()
 
-    await expect(page.getByText("User created successfully")).toBeVisible()
+    await expect(page.getByText("用户已创建")).toBeVisible()
 
     await expect(page.getByRole("dialog")).not.toBeVisible()
 
     const userRow = page.getByRole("row").filter({ hasText: email })
     await userRow.getByRole("button").click()
 
-    await page.getByRole("menuitem", { name: "Delete User" }).click()
+    await page.getByRole("menuitem", { name: "删除用户" }).click()
 
-    await page.getByRole("button", { name: "Delete" }).click()
+    await page.getByRole("button", { name: "删除" }).click()
 
-    await expect(
-      page.getByText("The user was deleted successfully"),
-    ).toBeVisible()
+    await expect(page.getByText("用户已删除")).toBeVisible()
 
     await expect(
       page.getByRole("row").filter({ hasText: email }),
@@ -162,10 +158,10 @@ test.describe("Admin user management", () => {
   test("Cancel user creation", async ({ page }) => {
     await page.goto("/admin")
 
-    await page.getByRole("button", { name: "Add User" }).click()
-    await page.getByPlaceholder("Email").fill("test@example.com")
+    await page.getByRole("button", { name: "添加用户" }).click()
+    await page.getByLabel("邮箱").fill("test@example.com")
 
-    await page.getByRole("button", { name: "Cancel" }).click()
+    await page.getByRole("button", { name: "取消" }).click()
 
     await expect(page.getByRole("dialog")).not.toBeVisible()
   })
@@ -173,40 +169,38 @@ test.describe("Admin user management", () => {
   test("Email is required and must be valid", async ({ page }) => {
     await page.goto("/admin")
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
 
-    await page.getByPlaceholder("Email").fill("invalid-email")
-    await page.getByPlaceholder("Email").blur()
+    await page.getByLabel("邮箱").fill("invalid-email")
+    await page.getByLabel("邮箱").blur()
 
-    await expect(page.getByText("Invalid email address")).toBeVisible()
+    await expect(page.getByText("请输入有效的邮箱地址")).toBeVisible()
   })
 
   test("Password must be at least 8 characters", async ({ page }) => {
     await page.goto("/admin")
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
 
-    await page.getByPlaceholder("Email").fill(randomEmail())
-    await page.getByPlaceholder("Password").first().fill("short")
-    await page.getByPlaceholder("Password").last().fill("short")
-    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByLabel("邮箱").fill(randomEmail())
+    await page.getByLabel("设置密码").fill("short")
+    await page.getByLabel("确认密码").fill("short")
+    await page.getByRole("button", { name: "保存" }).click()
 
-    await expect(
-      page.getByText("Password must be at least 8 characters"),
-    ).toBeVisible()
+    await expect(page.getByText("密码至少需要 8 个字符")).toBeVisible()
   })
 
   test("Passwords must match", async ({ page }) => {
     await page.goto("/admin")
 
-    await page.getByRole("button", { name: "Add User" }).click()
+    await page.getByRole("button", { name: "添加用户" }).click()
 
-    await page.getByPlaceholder("Email").fill(randomEmail())
-    await page.getByPlaceholder("Password").first().fill(randomPassword())
-    await page.getByPlaceholder("Password").last().fill("different12345")
-    await page.getByPlaceholder("Password").last().blur()
+    await page.getByLabel("邮箱").fill(randomEmail())
+    await page.getByLabel("设置密码").fill(randomPassword())
+    await page.getByLabel("确认密码").fill("different12345")
+    await page.getByLabel("确认密码").blur()
 
-    await expect(page.getByText("The passwords don't match")).toBeVisible()
+    await expect(page.getByText("两次输入的密码不一致")).toBeVisible()
   })
 })
 
@@ -222,7 +216,9 @@ test.describe("Admin page access control", () => {
 
     await page.goto("/admin")
 
-    await expect(page.getByRole("heading", { name: "Users" })).not.toBeVisible()
+    await expect(
+      page.getByRole("heading", { name: "用户与权限" }),
+    ).not.toBeVisible()
     await expect(page).toHaveURL("/")
   })
 
@@ -231,6 +227,8 @@ test.describe("Admin page access control", () => {
 
     await page.goto("/admin")
 
-    await expect(page.getByRole("heading", { name: "Users" })).toBeVisible()
+    await expect(
+      page.getByRole("heading", { name: "用户与权限" }),
+    ).toBeVisible()
   })
 })

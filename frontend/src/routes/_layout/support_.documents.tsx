@@ -24,10 +24,11 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import useAuth from "@/hooks/useAuth"
+import { BRAND_NAME } from "@/lib/brand"
 
 export const Route = createFileRoute("/_layout/support_/documents")({
   component: Documents,
-  head: () => ({ meta: [{ title: "知识库管理 · 电商管理后台" }] }),
+  head: () => ({ meta: [{ title: `知识库管理 · ${BRAND_NAME}` }] }),
 })
 
 const limit = 10
@@ -62,8 +63,8 @@ function Documents() {
           <h1 className="text-2xl font-semibold tracking-tight">知识库管理</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {admin
-              ? "维护平台规则与售后 FAQ。保存后系统会自动分块，供 AI 客服检索。"
-              : "可查看平台规则与售后 FAQ。仅管理员可修改知识库。"}
+              ? "维护平台规则与售后常见问题。保存后系统会自动分块，供 AI 客服检索。"
+              : "可查看平台规则与售后常见问题。仅管理员可修改知识库。"}
           </p>
         </div>
         {admin ? (

@@ -31,7 +31,7 @@ test("Admin sets the threshold, operator confirms an alert and checks stock move
     },
   })
   await page.goto("/")
-  await page.getByRole("link", { name: "库存", exact: false }).click()
+  await page.getByRole("link", { name: "库存管理", exact: true }).click()
   await page.getByLabel("商品 ID").fill(product.id)
   await button(page, "搜索").click()
   const adminRow = row(page, name)

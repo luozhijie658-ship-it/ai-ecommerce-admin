@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { LoadingButton } from "@/components/ui/loading-button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ProductForm } from "./ProductForm"
 import { ProductImage } from "./ProductImage"
@@ -142,7 +143,19 @@ export function ProductDialog({
           </DialogTitle>
         </DialogHeader>
         {loading ? (
-          <DialogDescription>正在获取商品资料…</DialogDescription>
+          <>
+            <DialogDescription className="sr-only" role="status">
+              正在获取商品资料…
+            </DialogDescription>
+            <div className="flex items-center gap-4" aria-hidden="true">
+              <Skeleton className="size-24 rounded-lg" />
+              <div className="flex-1 space-y-3">
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-3 w-1/2" />
+                <Skeleton className="h-5 w-16 rounded-full" />
+              </div>
+            </div>
+          </>
         ) : detail.isError || !product ? (
           <>
             <DialogDescription role="alert">

@@ -1,6 +1,7 @@
 import { AlertTriangle, TrendingDown } from "lucide-react"
 import type { ComparisonOverview, ComparisonSummary } from "@/client"
-import { money } from "@/components/Automation/common"
+import { money, quoteStates } from "@/components/Automation/common"
+import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
 function signed(value: string | null | undefined, percent = false) {
@@ -24,19 +25,29 @@ export function Flags({ summary }: { summary: ComparisonOverview }) {
   return (
     <>
       {summary.low_price_alert && (
-        <span className="inline-flex w-fit items-center gap-1 rounded-full bg-rose-500/10 px-2 py-1 text-xs font-medium text-rose-700 dark:text-rose-300">
+        <Badge variant="destructive">
           <TrendingDown className="size-3.5" />
           低价预警 ≥10%
-        </span>
+        </Badge>
       )}
       {summary.has_anomaly && (
-        <span className="inline-flex w-fit items-center gap-1 rounded-full bg-amber-500/10 px-2 py-1 text-xs font-medium text-amber-800 dark:text-amber-300">
+        <Badge variant="warning">
           <AlertTriangle className="size-3.5" />
           异常波动 ≥50%
-        </span>
+        </Badge>
       )}
     </>
   )
+}
+
+const quoteVariants = {
+  ok: "success",
+  anomaly: "warning",
+  failed: "destructive",
+} as const
+
+export function QuoteBadge({ state }: { state: keyof typeof quoteStates }) {
+  return <Badge variant={quoteVariants[state]}>{quoteStates[state]}</Badge>
 }
 
 export function quoteStatus(summary: ComparisonSummary) {

@@ -71,7 +71,7 @@ export function Candidates({ admin, firstRun, onClearRun }: CandidatesProps) {
       // A concurrent import can return a product that has already been reviewed.
       toast.success(
         data.status === "pending_review"
-          ? "已导入商品库，进入待审核（pending_review）"
+          ? "已导入商品库，进入待审核队列"
           : `商品已导入，当前状态为${statuses[data.status].label}`,
         {
           action: { label: "查看详情", onClick: () => setDetail(data.id) },
@@ -243,7 +243,7 @@ export function Candidates({ admin, firstRun, onClearRun }: CandidatesProps) {
                   <div className="flex flex-col items-start gap-1">
                     <Badge variant="outline">已去重</Badge>
                     <Badge
-                      variant={item.imported ? "default" : "secondary"}
+                      variant={item.imported ? "success" : "secondary"}
                       title={item.imported ? time(item.imported_at) : undefined}
                     >
                       {item.imported ? "已导入" : "未导入"}

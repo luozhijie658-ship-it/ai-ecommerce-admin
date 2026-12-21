@@ -1,28 +1,25 @@
 import { Link } from "@tanstack/react-router"
+import { CloudAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 const ErrorComponent = () => {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center flex-col p-4"
+    <main
+      className="flex min-h-svh flex-col items-center justify-center gap-3 p-6 text-center"
       data-testid="error-component"
     >
-      <div className="flex items-center z-10">
-        <div className="flex flex-col ml-4 items-center justify-center p-4">
-          <span className="text-6xl md:text-8xl font-bold leading-none mb-4">
-            Error
-          </span>
-          <span className="text-2xl font-bold mb-2">Oops!</span>
-        </div>
-      </div>
-
-      <p className="text-lg text-muted-foreground mb-4 text-center z-10">
-        Something went wrong. Please try again.
+      <CloudAlert
+        aria-hidden="true"
+        className="mb-2 size-14 rounded-xl bg-destructive/10 p-3 text-destructive"
+      />
+      <h1 className="text-2xl font-semibold">页面加载失败</h1>
+      <p role="alert" className="mb-3 text-sm text-muted-foreground">
+        请检查网络连接，或稍后重试。
       </p>
-      <Link to="/">
-        <Button>Go Home</Button>
-      </Link>
-    </div>
+      <Button asChild>
+        <Link to="/">返回首页</Link>
+      </Button>
+    </main>
   )
 }
 

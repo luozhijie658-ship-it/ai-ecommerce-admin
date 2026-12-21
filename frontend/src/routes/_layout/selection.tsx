@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
 import { useCallback, useState } from "react"
-
 import { SelectionService, type TaskPublic } from "@/client"
 import { showError } from "@/components/Automation/common"
 import { Candidates } from "@/components/Selection/Candidates"
@@ -9,10 +8,11 @@ import { RunProgress, Runs } from "@/components/Selection/Runs"
 import { Tasks } from "@/components/Selection/Tasks"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import useAuth from "@/hooks/useAuth"
+import { BRAND_NAME } from "@/lib/brand"
 
 export const Route = createFileRoute("/_layout/selection")({
   component: Selection,
-  head: () => ({ meta: [{ title: "自动选品 · 电商管理后台" }] }),
+  head: () => ({ meta: [{ title: `自动选品 · ${BRAND_NAME}` }] }),
 })
 
 const pageSize = 20

@@ -26,11 +26,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { BRAND_NAME } from "@/lib/brand"
 
 export const Route = createFileRoute("/_layout/orders")({
   component: Orders,
   validateSearch: z.object({ orderId: z.guid().optional().catch(undefined) }),
-  head: () => ({ meta: [{ title: "订单管理 · 电商管理后台" }] }),
+  head: () => ({ meta: [{ title: `订单管理 · ${BRAND_NAME}` }] }),
 })
 
 type Filters = Partial<Pick<OrderPublic, "source" | "status">> & {

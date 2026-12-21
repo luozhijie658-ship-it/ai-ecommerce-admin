@@ -119,7 +119,7 @@ test("Operator sees only listed products, handles insufficient stock and complet
   })
   await expect(dialog).toContainText("已付款")
 
-  await page.getByRole("link", { name: /订单/ }).click()
+  await page.getByRole("link", { name: "订单管理", exact: true }).click()
   await page.getByRole("combobox", { name: "订单状态" }).click()
   await page.getByRole("option", { name: "已付款" }).click()
   const row = page.getByRole("row").filter({ hasText: order.order_no })

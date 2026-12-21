@@ -21,20 +21,18 @@ const formSchema = z
   .object({
     current_password: z
       .string()
-      .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" })
-      .max(128),
+      .min(1, { message: "请输入密码" })
+      .min(8, { message: "密码至少需要 8 个字符" })
+      .max(128, { message: "密码不能超过 128 个字符" }),
     new_password: z
       .string()
-      .min(1, { message: "Password is required" })
-      .min(8, { message: "Password must be at least 8 characters" })
-      .max(128),
-    confirm_password: z
-      .string()
-      .min(1, { message: "Password confirmation is required" }),
+      .min(1, { message: "请输入密码" })
+      .min(8, { message: "密码至少需要 8 个字符" })
+      .max(128, { message: "密码不能超过 128 个字符" }),
+    confirm_password: z.string().min(1, { message: "请再次输入密码" }),
   })
   .refine((data) => data.new_password === data.confirm_password, {
-    message: "The passwords don't match",
+    message: "两次输入的密码不一致",
     path: ["confirm_password"],
   })
 
@@ -57,7 +55,7 @@ const ChangePassword = () => {
     mutationFn: (data: UpdatePassword) =>
       UsersService.updatePasswordMe({ body: data }),
     onSuccess: () => {
-      showSuccessToast("Password updated successfully")
+      showSuccessToast("密码已更新")
       form.reset()
     },
     onError: handleError.bind(showErrorToast),
@@ -69,9 +67,13 @@ const ChangePassword = () => {
 
   return (
     <div className="max-w-md">
-      <h3 className="text-lg font-semibold py-4">Change Password</h3>
+      <h2 className="mb-1 text-lg font-semibold">修改密码</h2>
+      <p className="mb-5 text-sm text-muted-foreground">
+        新密码须为 8 至 128 个字符，且与当前密码不同。
+      </p>
       <Form {...form}>
         <form
+          noValidate
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-4"
         >
@@ -80,10 +82,11 @@ const ChangePassword = () => {
             name="current_password"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>Current Password</FormLabel>
+                <FormLabel>当前密码</FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="current-password-input"
+                    autoComplete="current-password"
                     placeholder="••••••••"
                     aria-invalid={fieldState.invalid}
                     {...field}
@@ -99,10 +102,11 @@ const ChangePassword = () => {
             name="new_password"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>New Password</FormLabel>
+                <FormLabel>新密码</FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="new-password-input"
+                    autoComplete="new-password"
                     placeholder="••••••••"
                     aria-invalid={fieldState.invalid}
                     {...field}
@@ -118,10 +122,11 @@ const ChangePassword = () => {
             name="confirm_password"
             render={({ field, fieldState }) => (
               <FormItem>
-                <FormLabel>Confirm Password</FormLabel>
+                <FormLabel>确认密码</FormLabel>
                 <FormControl>
                   <PasswordInput
                     data-testid="confirm-password-input"
+                    autoComplete="new-password"
                     placeholder="••••••••"
                     aria-invalid={fieldState.invalid}
                     {...field}
@@ -137,7 +142,7 @@ const ChangePassword = () => {
             loading={mutation.isPending}
             className="self-start"
           >
-            Update Password
+            更新密码
           </LoadingButton>
         </form>
       </Form>

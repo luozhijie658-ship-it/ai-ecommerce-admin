@@ -135,7 +135,7 @@ export function Tasks({
                   )}
                 </TableCell>
                 <TableCell className="max-xl:col-start-2 max-xl:row-start-1">
-                  <Badge variant={task.enabled ? "default" : "secondary"}>
+                  <Badge variant={task.enabled ? "success" : "secondary"}>
                     {task.enabled ? "已启用" : "已停用"}
                   </Badge>
                 </TableCell>

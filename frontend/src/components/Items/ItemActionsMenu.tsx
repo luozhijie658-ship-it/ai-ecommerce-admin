@@ -21,7 +21,7 @@ export const ItemActionsMenu = ({ item }: ItemActionsMenuProps) => {
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon">
+        <Button variant="ghost" size="icon" aria-label={`管理 ${item.title}`}>
           <EllipsisVertical />
         </Button>
       </DropdownMenuTrigger>

@@ -18,7 +18,7 @@ function CopyId({ id }: { id: string }) {
       <Button
         variant="ghost"
         size="icon"
-        className="size-6 opacity-0 group-hover:opacity-100 transition-opacity"
+        className="size-6 text-muted-foreground hover:text-foreground"
         onClick={() => copy(id)}
       >
         {isCopied ? (
@@ -26,7 +26,7 @@ function CopyId({ id }: { id: string }) {
         ) : (
           <Copy className="size-3" />
         )}
-        <span className="sr-only">Copy ID</span>
+        <span className="sr-only">{isCopied ? "已复制" : "复制条目编号"}</span>
       </Button>
     </div>
   )
@@ -35,19 +35,19 @@ function CopyId({ id }: { id: string }) {
 export const columns: ColumnDef<DataTableFeatures, ItemPublic>[] = [
   {
     accessorKey: "id",
-    header: "ID",
+    header: "条目编号",
     cell: ({ row }) => <CopyId id={row.original.id} />,
   },
   {
     accessorKey: "title",
-    header: "Title",
+    header: "标题",
     cell: ({ row }) => (
       <span className="font-medium">{row.original.title}</span>
     ),
   },
   {
     accessorKey: "description",
-    header: "Description",
+    header: "描述",
     cell: ({ row }) => {
       const description = row.original.description
       return (
@@ -57,14 +57,14 @@ export const columns: ColumnDef<DataTableFeatures, ItemPublic>[] = [
             !description && "italic",
           )}
         >
-          {description || "No description"}
+          {description || "暂无描述"}
         </span>
       )
     },
   },
   {
     id: "actions",
-    header: () => <span className="sr-only">Actions</span>,
+    header: () => <span className="sr-only">操作</span>,
     cell: ({ row }) => (
       <div className="flex justify-end">
         <ItemActionsMenu item={row.original} />

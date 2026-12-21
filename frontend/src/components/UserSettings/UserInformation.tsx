@@ -22,8 +22,10 @@ import { cn } from "@/lib/utils"
 import { handleError } from "@/utils"
 
 const formSchema = z.object({
-  full_name: z.string().max(255),
-  email: z.email({ message: "Invalid email address" }).max(255),
+  full_name: z.string().max(255, { message: "不能超过 255 个字符" }),
+  email: z
+    .email({ message: "请输入有效的邮箱地址" })
+    .max(255, { message: "不能超过 255 个字符" }),
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -53,7 +55,7 @@ const UserInformation = () => {
       UsersService.updateUserMe({ body: data }),
     onSuccess: ({ data }) => {
       form.reset({ full_name: data.full_name ?? "", email: data.email })
-      showSuccessToast("User updated successfully")
+      showSuccessToast("用户信息已更新")
       toggleEditMode()
     },
     onError: handleError.bind(showErrorToast),
@@ -83,9 +85,10 @@ const UserInformation = () => {
 
   return (
     <div className="max-w-md">
-      <h3 className="text-lg font-semibold py-4">User Information</h3>
+      <h2 className="mb-5 text-lg font-semibold">基本信息</h2>
       <Form {...form}>
         <form
+          noValidate
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-4"
         >
@@ -95,22 +98,27 @@ const UserInformation = () => {
             render={({ field }) =>
               editMode ? (
                 <FormItem>
-                  <FormLabel>Full name</FormLabel>
+                  <FormLabel>姓名</FormLabel>
                   <FormControl>
-                    <Input type="text" {...field} />
+                    <Input
+                      type="text"
+                      autoComplete="name"
+                      placeholder="请输入姓名"
+                      {...field}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               ) : (
                 <FormItem>
-                  <FormLabel>Full name</FormLabel>
+                  <span className="text-sm text-muted-foreground">姓名</span>
                   <p
                     className={cn(
-                      "py-2 truncate max-w-sm",
+                      "break-all font-medium",
                       !field.value && "text-muted-foreground",
                     )}
                   >
-                    {field.value || "N/A"}
+                    {field.value || "未填写"}
                   </p>
                 </FormItem>
               )
@@ -123,22 +131,27 @@ const UserInformation = () => {
             render={({ field }) =>
               editMode ? (
                 <FormItem>
-                  <FormLabel>Email</FormLabel>
+                  <FormLabel>邮箱</FormLabel>
                   <FormControl>
-                    <Input type="email" {...field} />
+                    <Input
+                      type="email"
+                      autoComplete="email"
+                      placeholder="请输入邮箱"
+                      {...field}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               ) : (
                 <FormItem>
-                  <FormLabel>Email</FormLabel>
-                  <p className="py-2 truncate max-w-sm">{field.value}</p>
+                  <span className="text-sm text-muted-foreground">邮箱</span>
+                  <p className="break-all font-medium">{field.value}</p>
                 </FormItem>
               )
             }
           />
 
-          <div className="flex gap-3">
+          <div className="mt-1 flex gap-3 border-t pt-5">
             {editMode ? (
               <>
                 <LoadingButton
@@ -146,7 +159,7 @@ const UserInformation = () => {
                   loading={mutation.isPending}
                   disabled={!form.formState.isDirty}
                 >
-                  Save
+                  保存
                 </LoadingButton>
                 <Button
                   type="button"
@@ -154,12 +167,12 @@ const UserInformation = () => {
                   onClick={onCancel}
                   disabled={mutation.isPending}
                 >
-                  Cancel
+                  取消
                 </Button>
               </>
             ) : (
               <Button type="button" onClick={toggleEditMode}>
-                Edit
+                编辑
               </Button>
             )}
           </div>

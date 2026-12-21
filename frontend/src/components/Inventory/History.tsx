@@ -35,6 +35,12 @@ const statuses = {
   resolved: "已解决",
 } satisfies Record<AlertPublic["status"], string>
 
+const alertVariants = {
+  open: "destructive",
+  acknowledged: "warning",
+  resolved: "success",
+} as const
+
 function ProductCell({ item }: { item: LogPublic | AlertPublic }) {
   const product = useQuery({
     ...productQuery(item.product_ref),
@@ -224,11 +230,7 @@ export function History({
                       </p>
                     </TableCell>
                     <TableCell className="max-xl:text-right">
-                      <Badge
-                        variant={
-                          item.status === "open" ? "destructive" : "secondary"
-                        }
-                      >
+                      <Badge variant={alertVariants[item.status]}>
                         {statuses[item.status]}
                       </Badge>
                     </TableCell>

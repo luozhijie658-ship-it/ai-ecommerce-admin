@@ -130,7 +130,7 @@ test("Both roles refresh from product details and see snapshots, alerts and hist
     await expect(history).toContainText("异常")
     await expect(history).not.toContainText("jd-cup-2")
     await expect(dialog.getByRole("figure")).toContainText("共 2 次")
-    await button(dialog, "Close").click()
+    await button(dialog, "关闭弹窗").click()
     await expect(dialog).not.toBeVisible()
     await page.getByRole("link", { name: "自动比价" }).click()
     const row = rowFor(page, name)

@@ -7,7 +7,6 @@ import {
 } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
-
 import { LoginService } from "@/client"
 import { AuthLayout } from "@/components/Common/AuthLayout"
 import {
@@ -22,10 +21,11 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { isLoggedIn } from "@/hooks/useAuth"
 import useCustomToast from "@/hooks/useCustomToast"
+import { BRAND_NAME } from "@/lib/brand"
 import { handleError } from "@/utils"
 
 const formSchema = z.object({
-  email: z.email({ message: "Invalid email address" }),
+  email: z.email({ message: "请输入有效的邮箱地址" }),
 })
 
 type FormData = z.infer<typeof formSchema>
@@ -39,13 +39,7 @@ export const Route = createFileRoute("/recover-password")({
       })
     }
   },
-  head: () => ({
-    meta: [
-      {
-        title: "Recover Password - FastAPI Template",
-      },
-    ],
-  }),
+  head: () => ({ meta: [{ title: `找回密码 · ${BRAND_NAME}` }] }),
 })
 
 function RecoverPassword() {
@@ -66,7 +60,7 @@ function RecoverPassword() {
   const mutation = useMutation({
     mutationFn: recoverPassword,
     onSuccess: () => {
-      showSuccessToast("Password recovery email sent successfully")
+      showSuccessToast("重置密码邮件已发送，请查收")
       form.reset()
     },
     onError: handleError.bind(showErrorToast),
@@ -81,11 +75,15 @@ function RecoverPassword() {
     <AuthLayout>
       <Form {...form}>
         <form
+          noValidate
           onSubmit={form.handleSubmit(onSubmit)}
           className="flex flex-col gap-6"
         >
-          <div className="flex flex-col items-center gap-2 text-center">
-            <h1 className="text-2xl font-bold">Password Recovery</h1>
+          <div className="space-y-2">
+            <h1 className="text-3xl font-semibold tracking-tight">找回密码</h1>
+            <p className="text-sm text-muted-foreground">
+              输入登录邮箱，我们会将重置链接发送到该邮箱。
+            </p>
           </div>
 
           <div className="grid gap-4">
@@ -94,11 +92,13 @@ function RecoverPassword() {
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Email</FormLabel>
+                  <FormLabel>邮箱</FormLabel>
                   <FormControl>
                     <Input
                       data-testid="email-input"
-                      placeholder="user@example.com"
+                      className="h-11"
+                      autoComplete="email"
+                      placeholder="请输入邮箱"
                       type="email"
                       {...field}
                     />
@@ -110,17 +110,20 @@ function RecoverPassword() {
 
             <LoadingButton
               type="submit"
-              className="w-full"
+              className="mt-2 h-11 w-full"
               loading={mutation.isPending}
             >
-              Continue
+              发送重置链接
             </LoadingButton>
           </div>
 
-          <div className="text-center text-sm">
-            Remember your password?{" "}
-            <RouterLink to="/login" className="underline underline-offset-4">
-              Log in
+          <div className="text-center text-sm text-muted-foreground">
+            想起密码了？
+            <RouterLink
+              to="/login"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              返回登录
             </RouterLink>
           </div>
         </form>

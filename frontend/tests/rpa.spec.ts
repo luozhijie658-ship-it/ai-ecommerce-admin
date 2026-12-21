@@ -63,7 +63,7 @@ test("Operator submits an approved product, retries the failed RPA form and read
   await expect(
     operator.getByRole("heading", { name: "影刀 RPA" }),
   ).toBeVisible()
-  await expect(operator.getByRole("tab", { name: "Token 管理" })).toHaveCount(0)
+  await expect(operator.getByRole("tab", { name: "令牌管理" })).toHaveCount(0)
   await operator.getByRole("tab", { name: "创建任务" }).click()
   await expect(button(operator, "提交任务")).toBeDisabled()
   await operator.getByLabel("搜索商品名称").fill(name)
@@ -278,11 +278,11 @@ test("Only admins manage RPA tokens and each plaintext is shown once", async ({
   })
   await operator.goto("/rpa")
   await expect(operator.getByRole("tab", { name: "创建任务" })).toBeVisible()
-  await expect(operator.getByRole("tab", { name: "Token 管理" })).toHaveCount(0)
+  await expect(operator.getByRole("tab", { name: "令牌管理" })).toHaveCount(0)
   expect(operatorReads).toBe(0)
 
   await page.goto("/rpa")
-  const tab = page.getByRole("tab", { name: "Token 管理" })
+  const tab = page.getByRole("tab", { name: "令牌管理" })
   await tab.click()
   const dialog = page.getByRole("dialog")
   const submit = async (mode: "创建" | "轮换") => {
@@ -300,7 +300,7 @@ test("Only admins manage RPA tokens and each plaintext is shown once", async ({
     await expect(page.locator("body")).not.toContainText(issued.token)
     return issued
   }
-  await button(page, "创建 Token").click()
+  await button(page, "创建令牌").click()
   await dialog.getByRole("checkbox", { name: "提交回执" }).uncheck()
   await dialog.getByLabel(/过期时间/).fill("2000-01-01T00:00")
   await expect(button(dialog, "确认创建")).toBeDisabled()
@@ -355,10 +355,10 @@ test("A rejected token operation rechecks the role and returns the operator to t
     (route) => route.fulfill({ json: { data: [], count: 0 } }),
   )
   await page.goto("/rpa")
-  const tab = page.getByRole("tab", { name: "Token 管理" })
+  const tab = page.getByRole("tab", { name: "令牌管理" })
   await tab.click()
-  await expect(page.getByText("尚未创建 RPA Token")).toBeVisible()
-  await button(page, "创建 Token").click()
+  await expect(page.getByText("尚未创建 RPA 令牌")).toBeVisible()
+  await button(page, "创建令牌").click()
   await button(page.getByRole("dialog"), "确认创建").click()
   await expect(page.getByText("没有权限执行此操作")).toBeVisible()
   await expect(page.getByRole("dialog")).toHaveCount(0)

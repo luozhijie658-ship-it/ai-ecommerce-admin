@@ -121,8 +121,8 @@ export function Stocks({ productId, onSearch }: SearchProps) {
                   {stock.low_stock ? (
                     <Badge
                       asChild
-                      variant="outline"
-                      className="text-amber-800 hover:underline dark:text-amber-300"
+                      variant="warning"
+                      className="hover:underline"
                     >
                       <Link
                         to="/inventory"
@@ -136,7 +136,7 @@ export function Stocks({ productId, onSearch }: SearchProps) {
                       </Link>
                     </Badge>
                   ) : (
-                    <Badge variant="secondary">正常</Badge>
+                    <Badge variant="success">正常</Badge>
                   )}
                 </TableCell>
                 <TableCell className="max-xl:col-span-2">

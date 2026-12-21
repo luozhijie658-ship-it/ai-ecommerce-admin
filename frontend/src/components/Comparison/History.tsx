@@ -22,6 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { QuoteBadge } from "./PriceSummary"
 import { PriceTrend } from "./PriceTrend"
 
 type Filters = Partial<
@@ -223,18 +224,10 @@ export function History({ productId }: { productId: string }) {
                   <TableCell className="text-right">
                     {money(entry.reference_price)}
                   </TableCell>
-                  <TableCell
-                    className={
-                      entry.state === "anomaly"
-                        ? "text-amber-700 dark:text-amber-300"
-                        : entry.state === "failed"
-                          ? "text-destructive"
-                          : undefined
-                    }
-                  >
-                    {quoteStates[entry.state]}
+                  <TableCell>
+                    <QuoteBadge state={entry.state} />
                     {entry.error && (
-                      <p className="min-w-24 max-w-48 whitespace-normal break-all text-xs">
+                      <p className="mt-1 min-w-24 max-w-48 whitespace-normal break-all text-xs text-destructive">
                         {entry.error}
                       </p>
                     )}

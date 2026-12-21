@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { z } from "zod"
-
 import { ReviewQueue } from "@/components/Reviews/ReviewQueue"
+import { BRAND_NAME } from "@/lib/brand"
 
 const filters = z.object({
   productId: z.guid().optional().catch(undefined),
@@ -13,7 +13,7 @@ const filters = z.object({
 export const Route = createFileRoute("/_layout/reviews")({
   validateSearch: filters,
   component: Reviews,
-  head: () => ({ meta: [{ title: "人工审核 · 电商管理后台" }] }),
+  head: () => ({ meta: [{ title: `人工审核 · ${BRAND_NAME}` }] }),
 })
 
 function Reviews() {

@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
 import { createFileRoute, Navigate, redirect } from "@tanstack/react-router"
-
 import { UsersService } from "@/client"
 import AddUser from "@/components/Admin/AddUser"
 import { columns, type UserTableData } from "@/components/Admin/columns"
@@ -8,6 +7,7 @@ import { DataTable } from "@/components/Common/DataTable"
 import PendingUsers from "@/components/Pending/PendingUsers"
 import { Button } from "@/components/ui/button"
 import useAuth from "@/hooks/useAuth"
+import { BRAND_NAME } from "@/lib/brand"
 
 export const Route = createFileRoute("/_layout/admin")({
   component: Admin,
@@ -18,13 +18,7 @@ export const Route = createFileRoute("/_layout/admin")({
       })
     }
   },
-  head: () => ({
-    meta: [
-      {
-        title: "Admin - FastAPI Template",
-      },
-    ],
-  }),
+  head: () => ({ meta: [{ title: `用户与权限 · ${BRAND_NAME}` }] }),
 })
 
 function UsersTable({ currentUserId }: { currentUserId: string }) {
@@ -38,9 +32,9 @@ function UsersTable({ currentUserId }: { currentUserId: string }) {
   if (users.isError) {
     return (
       <div role="alert" className="flex items-center gap-3">
-        Unable to load users.
+        无法加载用户列表
         <Button variant="outline" onClick={() => users.refetch()}>
-          Retry
+          重试
         </Button>
       </div>
     )
@@ -60,11 +54,11 @@ function Admin() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Users</h1>
-          <p className="text-muted-foreground">
-            Manage user accounts and permissions
+          <h1 className="text-2xl font-semibold tracking-tight">用户与权限</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            管理团队成员的账号与权限
           </p>
         </div>
         <AddUser />

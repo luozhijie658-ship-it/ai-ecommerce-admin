@@ -12,6 +12,7 @@ import { QueryState } from "@/components/Automation/QueryState"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { isLoggedIn } from "@/hooks/useAuth"
+import { BRAND_NAME } from "@/lib/brand"
 import { currentUserQuery } from "@/lib/session"
 
 export const Route = createFileRoute("/_layout/audit-logs")({
@@ -22,7 +23,7 @@ export const Route = createFileRoute("/_layout/audit-logs")({
     }
   },
   component: AuditLogs,
-  head: () => ({ meta: [{ title: "审计日志 · 电商管理后台" }] }),
+  head: () => ({ meta: [{ title: `审计日志 · ${BRAND_NAME}` }] }),
 })
 
 function AuditLogs() {
@@ -54,7 +55,7 @@ function AuditLogs() {
 }
 
 const selectStyle =
-  "h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
+  "h-9 min-w-0 rounded-md border border-input bg-card px-3 text-sm shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
 
 function CodeSelect<T extends string>({
   label,
@@ -140,7 +141,7 @@ function History({ userId, checking }: { userId: string; checking: boolean }) {
       <form
         aria-label="筛选审计日志"
         autoComplete="off"
-        className="space-y-4 rounded-lg border p-4 text-sm"
+        className="space-y-4 rounded-xl border bg-card p-5 text-sm"
         onSubmit={(event) => {
           event.preventDefault()
           if (!invalidRange) apply(draft)

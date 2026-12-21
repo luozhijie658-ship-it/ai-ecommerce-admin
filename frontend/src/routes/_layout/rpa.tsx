@@ -1,15 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { useState } from "react"
-
 import { TaskForm } from "@/components/Rpa/TaskForm"
 import { Tasks } from "@/components/Rpa/Tasks"
 import { Tokens } from "@/components/Rpa/Tokens"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import useAuth from "@/hooks/useAuth"
+import { BRAND_NAME } from "@/lib/brand"
 
 export const Route = createFileRoute("/_layout/rpa")({
   component: Rpa,
-  head: () => ({ meta: [{ title: "影刀 RPA · 电商管理后台" }] }),
+  head: () => ({ meta: [{ title: `影刀 RPA · ${BRAND_NAME}` }] }),
 })
 
 function Rpa() {
@@ -32,7 +32,7 @@ function Rpa() {
         <TabsList aria-label="影刀 RPA">
           <TabsTrigger value="tasks">任务列表</TabsTrigger>
           <TabsTrigger value="create">创建任务</TabsTrigger>
-          {admin && <TabsTrigger value="tokens">Token 管理</TabsTrigger>}
+          {admin && <TabsTrigger value="tokens">令牌管理</TabsTrigger>}
         </TabsList>
         <TabsContent value="tasks">
           <Tasks />

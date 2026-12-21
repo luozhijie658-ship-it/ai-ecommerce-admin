@@ -3,6 +3,7 @@ import { z } from "zod"
 import { History } from "@/components/Inventory/History"
 import { Stocks } from "@/components/Inventory/Stocks"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { BRAND_NAME } from "@/lib/brand"
 
 const id = z.guid().optional().catch(undefined)
 const tabName = z.enum(["stocks", "logs", "alerts"])
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/_layout/inventory")({
     orderId: id,
   }),
   component: Inventory,
-  head: () => ({ meta: [{ title: "库存管理 · 电商管理后台" }] }),
+  head: () => ({ meta: [{ title: `库存管理 · ${BRAND_NAME}` }] }),
 })
 
 function Inventory() {

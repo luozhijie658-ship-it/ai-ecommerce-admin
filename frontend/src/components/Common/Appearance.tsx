@@ -1,6 +1,5 @@
-import { Monitor, Moon, Sun } from "lucide-react"
-
-import { type Theme, useTheme } from "@/components/theme-provider"
+import { Check, ChevronRight, Monitor, Moon, Sun } from "lucide-react"
+import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -9,97 +8,89 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
+  SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar"
 
-type LucideIcon = React.FC<React.SVGProps<SVGSVGElement>>
-
-const ICON_MAP: Record<Theme, LucideIcon> = {
-  system: Monitor,
-  light: Sun,
-  dark: Moon,
+const choices = {
+  light: { label: "浅色", icon: Sun },
+  dark: { label: "深色", icon: Moon },
+  system: { label: "跟随系统", icon: Monitor },
 }
 
-export const SidebarAppearance = () => {
-  const { isMobile } = useSidebar()
+function ThemeMenu({
+  children,
+  side,
+}: {
+  children: React.ReactNode
+  side?: "right" | "top"
+}) {
   const { setTheme, theme } = useTheme()
-  const Icon = ICON_MAP[theme]
-
   return (
-    <SidebarMenuItem>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <SidebarMenuButton tooltip="Appearance" data-testid="theme-button">
-            <Icon className="size-4 text-muted-foreground" />
-            <span>Appearance</span>
-            <span className="sr-only">Toggle theme</span>
-          </SidebarMenuButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          side={isMobile ? "top" : "right"}
-          align="end"
-          className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
-        >
-          <DropdownMenuItem
-            data-testid="light-mode"
-            onClick={() => setTheme("light")}
-          >
-            <Sun className="mr-2 h-4 w-4" />
-            Light
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            data-testid="dark-mode"
-            onClick={() => setTheme("dark")}
-          >
-            <Moon className="mr-2 h-4 w-4" />
-            Dark
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setTheme("system")}>
-            <Monitor className="mr-2 h-4 w-4" />
-            System
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </SidebarMenuItem>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        side={side}
+        className="min-w-40 data-[state=closed]:hidden"
+      >
+        {(["light", "dark", "system"] as const).map((value) => {
+          const { label, icon: Icon } = choices[value]
+          return (
+            <DropdownMenuItem
+              key={value}
+              data-testid={`${value}-mode`}
+              onSelect={() => setTheme(value)}
+            >
+              <Icon />
+              {label}
+              {theme === value && <Check className="ml-auto text-primary" />}
+            </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
-export const Appearance = () => {
-  const { setTheme } = useTheme()
-
+export function SidebarAppearance() {
+  const { isMobile } = useSidebar()
+  const { theme } = useTheme()
+  const Icon = choices[theme].icon
   return (
-    <div className="flex items-center justify-center">
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button data-testid="theme-button" variant="outline" size="icon">
-            <Sun className="h-[1.2rem] w-[1.2rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-            <Moon className="absolute h-[1.2rem] w-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-            <span className="sr-only">Toggle theme</span>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            data-testid="light-mode"
-            onClick={() => setTheme("light")}
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <ThemeMenu side={isMobile ? "top" : "right"}>
+          <SidebarMenuButton
+            tooltip="外观主题"
+            data-testid="theme-button"
+            className="gap-3 px-3"
           >
-            <Sun className="mr-2 h-4 w-4" />
-            Light
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            data-testid="dark-mode"
-            onClick={() => setTheme("dark")}
-          >
-            <Moon className="mr-2 h-4 w-4" />
-            Dark
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setTheme("system")}>
-            <Monitor className="mr-2 h-4 w-4" />
-            System
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+            <Icon />
+            <span>外观主题</span>
+            <ChevronRight className="ml-auto text-muted-foreground group-data-[collapsible=icon]:hidden" />
+          </SidebarMenuButton>
+        </ThemeMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  )
+}
+
+export function Appearance() {
+  const { resolvedTheme } = useTheme()
+  const Icon = choices[resolvedTheme].icon
+  return (
+    <ThemeMenu>
+      <Button
+        data-testid="theme-button"
+        variant="outline"
+        size="icon"
+        aria-label="外观主题"
+      >
+        <Icon />
+      </Button>
+    </ThemeMenu>
   )
 }

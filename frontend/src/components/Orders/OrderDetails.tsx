@@ -30,20 +30,16 @@ export const statuses = {
   canceled: "已取消",
 } satisfies Record<OrderPublic["status"], string>
 
+const orderVariants = {
+  pending: "warning",
+  paid: "info",
+  shipped: "default",
+  completed: "success",
+  canceled: "secondary",
+} as const
+
 export function OrderStatus({ status }: { status: OrderPublic["status"] }) {
-  return (
-    <Badge
-      variant={
-        status === "canceled"
-          ? "outline"
-          : status === "pending"
-            ? "secondary"
-            : "default"
-      }
-    >
-      {statuses[status]}
-    </Badge>
-  )
+  return <Badge variant={orderVariants[status]}>{statuses[status]}</Badge>
 }
 
 const actions = {
