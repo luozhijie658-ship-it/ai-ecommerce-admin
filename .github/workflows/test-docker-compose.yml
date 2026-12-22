@@ -13,6 +13,15 @@ jobs:
   test-docker-compose:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # Test placeholders for this CI job only.
+      PROJECT_NAME: ecommerce-ci-test
+      SECRET_KEY: ci-test-only-placeholder-secret-key-do-not-use-in-production
+      FIRST_SUPERUSER: ci-admin@example.com
+      FIRST_SUPERUSER_PASSWORD: ci-test-only-admin-password
+      POSTGRES_PASSWORD: ci-test-only-db-password
+      EMAILS_FROM_EMAIL: ci-mail@example.com
+      SMTP_HOST: mailpit
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
