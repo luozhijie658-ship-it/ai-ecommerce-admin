@@ -17,6 +17,9 @@ permissions:
 
 jobs:
   changes:
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Set job outputs to values from filter step
@@ -45,6 +48,17 @@ jobs:
     if: ${{ needs.changes.outputs.changed == 'true' }}
     timeout-minutes: 15
     runs-on: ubuntu-latest
+    env:
+      # Test placeholders for this CI job only.
+      PROJECT_NAME: ecommerce-ci-test
+      SECRET_KEY: ci-test-only-placeholder-secret-key-do-not-use-in-production
+      FIRST_SUPERUSER: ci-admin@example.com
+      FIRST_SUPERUSER_PASSWORD: ci-test-only-admin-password
+      POSTGRES_PASSWORD: ci-test-only-db-password
+      # Compose builds its own URL with the db service hostname.
+      DATABASE_URL: postgresql://postgres:ci-test-only-db-password@127.0.0.1:5432/app
+      EMAILS_FROM_EMAIL: ci-mail@example.com
+      SMTP_HOST: mailpit
     strategy:
       matrix:
         shardIndex: [1, 2, 3, 4]
